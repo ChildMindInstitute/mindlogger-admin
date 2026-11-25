@@ -3,11 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import { renderWithProviders } from 'shared/utils/renderWithProviders';
+import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 import { NotificationType, Periodicity } from 'modules/Dashboard/api';
 
 import { NotificationsTab } from './NotificationsTab';
 
 const dataTestid = 'notifications-tab';
+const mockUseFeatureFlags = useFeatureFlags as vi.Mock;
 
 const FormWrapper = ({ defaultValues }: { defaultValues?: Record<string, unknown> }) => {
   const methods = useForm({
@@ -28,6 +30,7 @@ describe('NotificationsTab component', () => {
   });
 
   test('shows helper text for notifications and reminders', () => {
+    mockUseFeatureFlags.mockReturnValue({ featureFlags: { enableReminders: true } });
     renderWithProviders(<FormWrapper />);
 
     expect(screen.getByText(/Any number of push notifications can be sent/)).toBeInTheDocument();
@@ -35,6 +38,7 @@ describe('NotificationsTab component', () => {
   });
 
   test('hides notifications helper text for always available events', () => {
+    mockUseFeatureFlags.mockReturnValue({ featureFlags: { enableReminders: true } });
     renderWithProviders(<FormWrapper defaultValues={{ periodicity: Periodicity.Always }} />);
 
     expect(
@@ -98,6 +102,7 @@ describe('NotificationsTab component', () => {
   });
 
   test('render NotificationsTab component, test Reminder', async () => {
+    mockUseFeatureFlags.mockReturnValue({ featureFlags: { enableReminders: true } });
     renderWithProviders(<FormWrapper />);
 
     expect(screen.getByText('Send Reminder')).toBeInTheDocument();
@@ -119,5 +124,13 @@ describe('NotificationsTab component', () => {
     await userEvent.click(removeButton);
 
     expect(screen.queryByTestId(`${dataTestid}-reminder`)).not.toBeInTheDocument();
+  });
+
+  test('hides the reminder section when enableReminders is off', () => {
+    mockUseFeatureFlags.mockReturnValue({ featureFlags: { enableReminders: false } });
+    renderWithProviders(<FormWrapper />);
+
+    expect(screen.queryByText('Send Reminder')).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`${dataTestid}-add-reminder`)).not.toBeInTheDocument();
   });
 });
