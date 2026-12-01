@@ -53,6 +53,19 @@ export const getInvalidActivitiesError = (activityNames: string[], appletName: s
     </Trans>
   );
 
+export const getDuplicateAlwaysAvailableError = (activityNames: string[]) => (
+  <Box {...commonErrorBoxProps}>
+    <Trans i18nKey="importScheduleErrors.duplicateAlwaysAvailable">
+      Always available activities can only have one row:
+      <strong>
+        <>{{ activityNames: activityNames.join(', ') }}</>
+      </strong>
+      . To add more notifications, separate the times with ; (e.g. 09:00;09:30) and reupload the
+      file.
+    </Trans>
+  </Box>
+);
+
 export const getInvalidColumnsError = (columns: string[]) => (
   <Box {...commonErrorBoxProps}>
     <Trans i18nKey="importScheduleErrors.invalidColumns">
@@ -338,6 +351,15 @@ export const getUploadedScheduleErrors = (
   const unknownColumns = [...new Set(uploadedSchedule.flatMap((row) => Object.keys(row)))].filter(
     (column) => !defaultExportHeader.includes(column),
   );
+  // An Always available activity can only have one row
+  const duplicateAlwaysAvailableActivities = [
+    ...new Set(
+      (uploadedSchedule as ScheduleExportCsv)
+        .filter(({ frequency }) => frequency === ALWAYS_FREQUENCY)
+        .map(({ activityName }) => activityName)
+        .filter((name) => importedActivityNames.filter((item) => item === name).length > 1),
+    ),
+  ];
 
   return {
     invalidColumns: {
@@ -347,6 +369,7 @@ export const getUploadedScheduleErrors = (
     ...props,
     hasInvalidData: props.hasInvalidData || !!unknownColumns.length,
     notExistentActivities,
+    duplicateAlwaysAvailableActivities,
   };
 };
 
