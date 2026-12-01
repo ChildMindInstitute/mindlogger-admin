@@ -14,6 +14,8 @@ export const StyledHeader = styled(Box)`
   position: sticky;
   top: 0;
   z-index: ${theme.zIndex.fab};
+  /* Solid base so the translucent banner doesn't show scrolled content through it */
+  background-color: ${variables.palette.surface};
 `;
 
 export const StyledLogoWrapper = styled(StyledFlexAllCenter)`
