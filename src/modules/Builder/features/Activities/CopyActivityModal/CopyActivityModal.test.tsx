@@ -97,6 +97,30 @@ describe('CopyActivityModal', () => {
     expect(!!screen.queryByTestId(`${dataTestid}-workspace`)).toBe(isShown);
   });
 
+  test('shows an error when applets fail to load', async () => {
+    vi.mocked(axios.get).mockRejectedValueOnce(new Error('Load failed'));
+
+    renderWithProviders(
+      <CopyActivityModal
+        isOpen
+        activityName="Activity 1"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        data-testid={dataTestid}
+      />,
+      {
+        route: '/builder/current/activities',
+        routePath: page.builderAppletActivities,
+        preloadedState: { workspaces: { currentWorkspace: { data: { ownerId } } } },
+      },
+    );
+
+    expect(await screen.findByText('Load failed')).toBeInTheDocument();
+    expect(
+      screen.queryByText('There are no other applets you can copy this activity to.'),
+    ).not.toBeInTheDocument();
+  });
+
   test('loads applets from the chosen workspace', async () => {
     vi.mocked(axios.get).mockResolvedValue({ data: { result: [], count: 0 } });
 

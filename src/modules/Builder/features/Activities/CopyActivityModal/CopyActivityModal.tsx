@@ -17,6 +17,7 @@ import {
   theme,
   variables,
 } from 'shared/styles';
+import { getErrorMessage } from 'shared/utils';
 
 import { getHeadCells } from './CopyActivityModal.const';
 import {
@@ -50,17 +51,18 @@ export const CopyActivityModal = ({
   const [applets, setApplets] = useState<CopyTargetApplet[]>([]);
   const [selectedApplet, setSelectedApplet] = useState<CopyTargetApplet | null>(null);
 
-  const { execute: getWorkspaceApplets, isLoading } = useAsync(
-    getCopyTargetsApi,
-    (response, body) => {
-      // Skip a late response for a workspace that is no longer chosen
-      if (body?.params.ownerId !== getValues('ownerId')) return;
+  const {
+    execute: getWorkspaceApplets,
+    error: loadError,
+    isLoading,
+  } = useAsync(getCopyTargetsApi, (response, body) => {
+    // Skip a late response for a workspace that is no longer chosen
+    if (body?.params.ownerId !== getValues('ownerId')) return;
 
-      setApplets(
-        getCopyTargetApplets(response?.data?.result ?? [], response?.data?.roles ?? {}, appletId),
-      );
-    },
-  );
+    setApplets(
+      getCopyTargetApplets(response?.data?.result ?? [], response?.data?.roles ?? {}, appletId),
+    );
+  });
 
   useEffect(() => {
     // Start on the current workspace next time
@@ -73,8 +75,13 @@ export const CopyActivityModal = ({
 
     setSelectedApplet(null);
     setApplets([]);
-    getWorkspaceApplets({ params: { ownerId: selectedOwnerId, limit: MAX_LIMIT, flatList: true } });
+    // A failed load shows as loadError
+    getWorkspaceApplets({
+      params: { ownerId: selectedOwnerId, limit: MAX_LIMIT, flatList: true },
+    }).catch(() => undefined);
   }, [isOpen, ownerId, selectedOwnerId]);
+
+  const shownError = errorMessage || (loadError && getErrorMessage(loadError));
 
   const rows = applets.map((applet, index) => {
     const isSelected = selectedApplet?.id === applet.id;
@@ -131,11 +138,11 @@ export const CopyActivityModal = ({
             maxHeight="46.4rem"
             uiType={UiType.Secondary}
             tableHeadBg={variables.modalBackground}
-            emptyComponent={isLoading ? '' : t('copyActivityNoApplets')}
+            emptyComponent={isLoading || loadError ? '' : t('copyActivityNoApplets')}
             data-testid={`${dataTestid}-table`}
           />
-          {errorMessage && (
-            <StyledErrorText sx={{ mt: theme.spacing(1) }}>{errorMessage}</StyledErrorText>
+          {shownError && (
+            <StyledErrorText sx={{ mt: theme.spacing(1) }}>{shownError}</StyledErrorText>
           )}
         </StyledModalWrapper>
       </>
