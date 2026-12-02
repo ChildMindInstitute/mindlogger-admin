@@ -72,6 +72,7 @@ export const CopyActivityModal = ({
     if (!selectedOwnerId) return;
 
     setSelectedApplet(null);
+    setApplets([]);
     getWorkspaceApplets({ params: { ownerId: selectedOwnerId, limit: MAX_LIMIT, flatList: true } });
   }, [isOpen, ownerId, selectedOwnerId]);
 
@@ -106,7 +107,7 @@ export const CopyActivityModal = ({
       onSubmit={() => selectedApplet && onSubmit(selectedApplet)}
       title={t('copyActivityTitle', { activityName })}
       buttonText={t('copy')}
-      disabledSubmit={!selectedApplet || isCopying}
+      disabledSubmit={!selectedApplet || isCopying || isLoading}
       data-testid={dataTestid}
     >
       <>
