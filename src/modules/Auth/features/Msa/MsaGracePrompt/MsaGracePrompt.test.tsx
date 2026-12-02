@@ -42,4 +42,24 @@ describe('MsaGracePrompt', () => {
     await waitFor(() => expect(screen.queryByTestId('msa-grace-prompt')).not.toBeInTheDocument());
     expect(store.getState().auth.msaPromptPending).toBe(false);
   });
+
+  it('accepts the MSA and closes', async () => {
+    vi.mocked(authApiClient.post).mockResolvedValueOnce({
+      data: { result: { ...graceStatus, status: 'accepted', deadline: null } },
+    });
+    const { store } = renderWithProviders(<MsaGracePrompt />, { preloadedState });
+
+    await userEvent.click(
+      await screen.findByLabelText('I have read and agree to the Master Services Agreement.'),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Accept and continue' }));
+
+    await waitFor(() => expect(screen.queryByTestId('msa-grace-prompt')).not.toBeInTheDocument());
+    expect(authApiClient.post).toHaveBeenCalledWith(
+      '/legal/msa/accept',
+      { msaVersion: '2026-11-01' },
+      expect.anything(),
+    );
+    expect(store.getState().auth.msaPromptPending).toBe(false);
+  });
 });
