@@ -3,7 +3,6 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
-import sourcemaps from 'rollup-plugin-sourcemaps';
 
 const SECURE_STORAGE_HASH_KEY = 'REACT_APP_SECURE_LOCAL_STORAGE_HASH_KEY';
 
@@ -51,7 +50,6 @@ export default defineConfig(({ command, mode }) => {
           sourcemap: true,
           sourcemapExcludeSources: false,
         },
-        plugins: [sourcemaps()], // enable if deps ship external maps that aren’t picked up
       },
     },
     server: {
