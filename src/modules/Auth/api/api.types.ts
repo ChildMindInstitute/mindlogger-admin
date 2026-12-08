@@ -7,13 +7,8 @@ export type SignUpArgs = {
     lastName: string;
     organizationName: string;
     password: string;
-    msaVersion: string;
   };
 };
-
-export type MsaVersionResponse = { result: { version: string } };
-
-export type SignUpError = { message: string; errorCode?: string };
 
 export type ResetPassword = { email: string };
 

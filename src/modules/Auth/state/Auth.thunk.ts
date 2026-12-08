@@ -17,7 +17,6 @@ import {
   signInApi,
   signUpApi,
   SignUpArgs,
-  SignUpError,
   verifyMFATOTPApi,
   verifyMFARecoveryCodeApi,
   MFAVerifyResponse,
@@ -128,13 +127,9 @@ export const signUp = createAsyncThunk(
 
       return await dispatch(signIn({ email, password }));
     } catch (exception) {
-      const error = exception as AxiosError<ApiErrorResponse & { error_code?: string }>;
-      const signUpError: SignUpError = {
-        message: getErrorMessage(error),
-        errorCode: error.response?.data?.error_code,
-      };
+      const errorMessage = getErrorMessage(exception as AxiosError<ApiErrorResponse>);
 
-      return rejectWithValue(signUpError);
+      return rejectWithValue(errorMessage);
     }
   },
 );
