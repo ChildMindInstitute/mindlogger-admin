@@ -62,6 +62,12 @@ config({
           urlLabelPlaceHolder: t('urlPlaceholder'),
           buttonOK: t('ok'),
         },
+        // Required by every code block's copy button
+        copyCode: {
+          text: t('copyCode'),
+          successTips: t('copyCodeSuccess'),
+          failTips: t('copyCodeFail'),
+        },
       },
     },
   },
