@@ -6,6 +6,7 @@ import { ImportedFile } from 'shared/components';
 
 import { ImportScheduleHookProps } from './ImportSchedulePopup.types';
 import {
+  getDuplicateAlwaysAvailableError,
   getInvalidActivitiesError,
   getUploadedScheduleErrors,
   removeExampleRows,
@@ -35,14 +36,24 @@ export const useImportSchedule = ({ appletName, scheduleExportData }: ImportSche
     // Only example rows means an empty file; new element so a re-upload shows it again
     if (!data.length) return setValidationError(<>{invalidFileFormatError}</>);
 
-    const { notExistentActivities, hasInvalidData, ...otherErrors } =
-      getUploadedScheduleErrors(scheduleExportData, data) || {};
+    const {
+      notExistentActivities,
+      duplicateAlwaysAvailableActivities,
+      hasInvalidData,
+      ...otherErrors
+    } = getUploadedScheduleErrors(scheduleExportData, data) || {};
 
-    if (hasInvalidData || notExistentActivities?.length) {
+    if (
+      hasInvalidData ||
+      notExistentActivities?.length ||
+      duplicateAlwaysAvailableActivities?.length
+    ) {
       const invalidErrors = (
         <>
           {!!notExistentActivities?.length &&
             getInvalidActivitiesError(notExistentActivities, appletName)}
+          {!!duplicateAlwaysAvailableActivities?.length &&
+            getDuplicateAlwaysAvailableError(duplicateAlwaysAvailableActivities)}
           {hasInvalidData && (
             <>
               <Box {...commonErrorBoxProps}>{t('importScheduleErrors.invalidDataFormat')}</Box>

@@ -798,6 +798,7 @@
   "importScheduleErrors": {
     "betweenStartEndTime": "<2>L'heure de Notification</2> doit être comprise entre <2>l'heure de Début de l'Activité</2> et <2>l'heure de Fin de l'Activité</2>.",
     "date": "<2>Date</2>. Format de date valide : <2>Jour Mois Année</2>.",
+    "duplicateAlwaysAvailable": "Les Activités toujours disponibles ne peuvent avoir qu'une seule ligne : <1>{{activityNames}}</1>. Pour ajouter plusieurs notifications, séparez les heures par ; (ex. 09:00;09:30) et réuploadez le fichier.",
     "endTime": "<2>Heure de Fin de l'Activité</2>. Format de date valide : <2>HH:mm pour une activité programmée et - pour une activité toujours disponible</2>.",
     "frequency": "<2>Fréquence</2>. Format de date valide : <2>Toujours, Une fois, Quotidien, Hebdomadaire, Mensuel, Jours en semaine</2>.",
     "invalidActivityName": "L'Activité <1>{{activityName}}</1> n'existe pas dans l'Applet <1>{{appletName}}</1>. Veuillez entrer un nom d'Activité valide et réuploader le fichier.",
