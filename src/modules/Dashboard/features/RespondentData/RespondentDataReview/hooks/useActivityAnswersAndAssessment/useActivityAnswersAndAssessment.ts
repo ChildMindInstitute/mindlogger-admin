@@ -129,6 +129,9 @@ export const useActivityAnswersAndAssessment = ({
   const getAnswersAndAssessment = useCallback(
     async ({ hasSelectedAnswer, activityId, flowId }: GetAnswersAssessmentProps) => {
       if (!appletId || (!activityId && !flowId) || !hasSelectedAnswer || (!answerId && !submitId)) {
+        latestRequestRef.current = null;
+        setIsLoading(false);
+
         return;
       }
 
