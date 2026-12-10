@@ -1,6 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios from 'axios';
 
 import { inputAcceptsValue } from 'shared/tests/inputAcceptsValue';
 import { renderComponentForEachTest } from 'shared/utils/renderComponentForEachTest';
@@ -24,22 +23,18 @@ const submitForm = async ({
   password,
   firstName,
   lastName,
-  organizationName = 'Example Organization',
   termsOfService,
 }: {
   email: string;
   password: string;
   firstName: string;
   lastName: string;
-  organizationName?: string;
   termsOfService?: boolean;
 }) => {
   await userEvent.type(screen.getByLabelText(/Email/i), email);
   await userEvent.type(screen.getByLabelText(/Password/i), password);
   await userEvent.type(screen.getByLabelText(/First Name/i), firstName);
   await userEvent.type(screen.getByLabelText(/Last Name/i), lastName);
-
-  await userEvent.type(screen.getByLabelText(/Organization name/i), organizationName);
 
   if (termsOfService) {
     await userEvent.click(screen.getByTestId('signup-form-terms'));
@@ -56,7 +51,6 @@ describe('SignUp component tests', () => {
     inputAcceptsValue('Password', mockedPassword);
     inputAcceptsValue('First Name', 'fname');
     inputAcceptsValue('Last Name', 'lname');
-    inputAcceptsValue('Organization name', 'Example Organization');
   });
 
   test('should render the Master Services Agreement acceptance wording with links', () => {
@@ -105,23 +99,9 @@ describe('SignUp component tests', () => {
     expect(await screen.findByText('Email is required')).toBeInTheDocument();
     expect(await screen.findByText('First name is required')).toBeInTheDocument();
     expect(await screen.findByText('Last name is required')).toBeInTheDocument();
-    expect(await screen.findByText('Organization name is required')).toBeInTheDocument();
     expect(
       await screen.findByText('Please agree to the Master Services Agreement'),
     ).toBeInTheDocument();
-  });
-
-  test('rejects an organization name containing only spaces', async () => {
-    await submitForm({
-      email: mockedEmail,
-      password: mockedPassword,
-      firstName: 'Ann',
-      lastName: 'Smith',
-      organizationName: '   ',
-      termsOfService: true,
-    });
-
-    expect(await screen.findByText('Organization name is required')).toBeInTheDocument();
   });
 
   it('shows password validation error', async () => {
@@ -174,7 +154,6 @@ describe('SignUpForm while a session is running in another tab', () => {
 
   test('signs up as usual when no other session is running', async () => {
     // signUp calls the API and then dispatches signIn, so both have to answer.
-    vi.mocked(axios.get).mockResolvedValue({ data: { result: { version: '2026-09-15' } } });
     mockedSignUpApi.mockResolvedValue({ data: {} });
     mockedSignInApi.mockResolvedValue({
       data: {
@@ -195,56 +174,5 @@ describe('SignUpForm while a session is running in another tab', () => {
     });
 
     await waitFor(() => expect(mockedSignUpApi).toHaveBeenCalledTimes(1));
-    expect(mockedSignUpApi.mock.calls[0][0].body).toEqual(
-      expect.objectContaining({
-        msaVersion: '2026-09-15',
-        organizationName: 'Example Organization',
-      }),
-    );
-  });
-
-  test('asks to accept again when the MSA version is outdated', async () => {
-    vi.mocked(axios.get).mockClear();
-    vi.mocked(axios.get).mockResolvedValue({ data: { result: { version: '2026-09-15' } } });
-    mockedSignUpApi.mockRejectedValueOnce({
-      response: { data: { error_code: 'LEGAL.MSA_VERSION_OUTDATED' } },
-    });
-    renderWithProviders(<SignUpForm />);
-
-    await submitForm({
-      email: mockedEmail,
-      password: mockedPassword,
-      firstName: 'Ann',
-      lastName: 'Smith',
-      termsOfService: true,
-    });
-
-    expect(
-      await screen.findByText(
-        'The Master Services Agreement has been updated. Please review it and accept again.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
-    await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
-  });
-
-  test('does not sign up when the MSA version could not be loaded', async () => {
-    vi.mocked(axios.get).mockRejectedValue(new Error('network'));
-    renderWithProviders(<SignUpForm />);
-
-    await submitForm({
-      email: mockedEmail,
-      password: mockedPassword,
-      firstName: 'Ann',
-      lastName: 'Smith',
-      termsOfService: true,
-    });
-
-    expect(
-      await screen.findByText(
-        "We couldn't load the Master Services Agreement. Please refresh the page and try again.",
-      ),
-    ).toBeInTheDocument();
-    expect(mockedSignUpApi).not.toHaveBeenCalled();
   });
 });
