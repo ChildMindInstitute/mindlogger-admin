@@ -536,8 +536,6 @@ export const enum ScoreReportType {
   Score = 'score',
 }
 
-export const URL_REGEX = /(https?:\/\/)?(www\.)?/g;
-
 export const AUTH_BOX_WIDTH = '39.2rem';
 
 export const enum AnalyticsCalendarPrefix {

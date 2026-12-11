@@ -49,7 +49,6 @@ import {
   getPrivateKey,
   publicEncrypt,
 } from 'shared/utils/encryption';
-import { getSanitizedContent } from 'shared/utils/forms';
 import { getEntityKey } from 'shared/utils/getEntityKey';
 import { toggleBooleanState } from 'shared/utils/toggleBooleanState';
 
@@ -237,14 +236,12 @@ export const ReportConfigSetting = ({ 'data-testid': dataTestid }: ReportConfigS
       reportEmailBody,
     } = getValues() ?? {};
 
-    const sanitizedReportEmailBody = getSanitizedContent(reportEmailBody, true);
-
     const body = {
       reportServerIp,
       reportPublicKey,
       reportRecipients,
       reportIncludeUserId,
-      reportEmailBody: sanitizedReportEmailBody,
+      reportEmailBody,
     };
 
     await postReportConfig({
