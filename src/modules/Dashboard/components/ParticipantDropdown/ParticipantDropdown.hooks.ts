@@ -106,16 +106,20 @@ export const useParticipantDropdown = ({
       // needs to re-run, resulting in a very jarring modal refresh with form state completely lost.
       // At some point TakeNowModal should be defined separately from useTakeNow to gracefully
       // accommodate possible re-renders.
+      // No subscription, so tag invalidations elsewhere don't refetch old searches
       const response = await dispatch(
-        apiDashboardSlice.endpoints.getWorkspaceRespondents.initiate({
-          params: {
-            ownerId,
-            appletId,
-            search: query,
-            limit: DEFAULT_ROWS_PER_PAGE,
-            shell: includedUserTypes.limitedParticipant,
+        apiDashboardSlice.endpoints.getWorkspaceRespondents.initiate(
+          {
+            params: {
+              ownerId,
+              appletId,
+              search: query,
+              limit: DEFAULT_ROWS_PER_PAGE,
+              shell: includedUserTypes.limitedParticipant,
+            },
           },
-        }),
+          { subscribe: false },
+        ),
       );
 
       const participantsSearchResults = (
