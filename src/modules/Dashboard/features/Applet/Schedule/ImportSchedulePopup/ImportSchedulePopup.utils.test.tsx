@@ -7,6 +7,7 @@ import { renderWithProviders } from 'shared/utils/renderWithProviders';
 import { DateFormats } from 'shared/consts';
 
 import {
+  getDuplicateAlwaysAvailableError,
   getEndOfYearDate,
   getFieldsToCheck,
   getInvalidActivitiesError,
@@ -579,7 +580,32 @@ describe('getUploadedScheduleErrors', () => {
       invalidOneTimeCompletion: { data: null, id: 'invalid-one-time-completion' },
       hasInvalidData: true,
       notExistentActivities: ['Activity 2'],
+      duplicateAlwaysAvailableActivities: [],
     });
+  });
+
+  test('flags Always available activities with more than one row', () => {
+    const row = { date: '05 Mar 2022', startTime: '-', endTime: '-', frequency: 'Always' };
+    const scheduledRow = { date: '05 Mar 2022', startTime: '10:00', endTime: '11:00' };
+    const mockUploadedSchedule = [
+      { ...row, activityName: 'Activity 1', notificationTime: '09:00' },
+      { ...row, activityName: 'Activity 1', notificationTime: '09:30' },
+      { ...row, activityName: 'Activity 2', notificationTime: '-' },
+      { ...row, activityName: 'Activity 3', notificationTime: '-' },
+      { ...scheduledRow, activityName: 'Activity 3', notificationTime: '-', frequency: 'Daily' },
+      { ...scheduledRow, activityName: 'Activity 4', notificationTime: '-', frequency: 'Daily' },
+      { ...scheduledRow, activityName: 'Activity 4', notificationTime: '-', frequency: 'Weekly' },
+    ];
+
+    const result = getUploadedScheduleErrors(mockScheduleExportData, mockUploadedSchedule);
+    expect(result?.duplicateAlwaysAvailableActivities).toEqual(['Activity 1', 'Activity 3']);
+
+    const { container } = renderWithProviders(
+      <>{getDuplicateAlwaysAvailableError(result?.duplicateAlwaysAvailableActivities)}</>,
+    );
+    expect(container).toHaveTextContent(
+      'Always available activities can only have one row: Activity 1, Activity 3. To add more notifications, separate the times with ; (e.g. 09:00;09:30) and reupload the file.',
+    );
   });
 
   test('flags a misspelled column header', () => {
