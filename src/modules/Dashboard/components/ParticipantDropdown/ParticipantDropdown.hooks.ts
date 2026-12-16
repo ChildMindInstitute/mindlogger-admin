@@ -106,7 +106,7 @@ export const useParticipantDropdown = ({
       // needs to re-run, resulting in a very jarring modal refresh with form state completely lost.
       // At some point TakeNowModal should be defined separately from useTakeNow to gracefully
       // accommodate possible re-renders.
-      const response = await dispatch(
+      const request = dispatch(
         apiDashboardSlice.endpoints.getWorkspaceRespondents.initiate({
           params: {
             ownerId,
@@ -117,6 +117,9 @@ export const useParticipantDropdown = ({
           },
         }),
       );
+      const response = await request;
+      // Unsubscribe so tag invalidations elsewhere don't refetch old searches
+      request.unsubscribe();
 
       const participantsSearchResults = (
         response?.data as WorkspaceRespondentsResponse
