@@ -1,4 +1,8 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
 import { renderWithProviders } from 'shared/utils/renderWithProviders';
+import { Roles } from 'shared/consts';
 import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 import {
   mockedFullParticipant1WithDataAccess,
@@ -85,6 +89,33 @@ describe('ParticipantDropdown', () => {
     );
 
     expect(queryByDisplayValue(testValue.secretId as string)).toBeInTheDocument();
+  });
+
+  test('Finds a team member by secret ID', async () => {
+    const teamMember: ParticipantDropdownOption = {
+      id: 'team-member-id',
+      userId: 'team-member-user-id',
+      nickname: 'Jane Doe',
+      secretId: 'tm-secret-123',
+      isTeamMember: true,
+      roles: [Roles.Manager],
+    };
+
+    renderWithProviders(
+      <ParticipantDropdown
+        name="test"
+        options={[teamMember]}
+        value={null}
+        placeholder="Search"
+        onChange={vi.fn()}
+        data-testid={dataTestId}
+      />,
+    );
+
+    await userEvent.type(screen.getByPlaceholderText('Search'), 'tm-secret-123');
+
+    expect(screen.getByPlaceholderText('Search')).toHaveValue('tm-secret-123');
+    expect(screen.getByTestId(`${dataTestId}-option-${teamMember.id}`)).toBeInTheDocument();
   });
 });
 
