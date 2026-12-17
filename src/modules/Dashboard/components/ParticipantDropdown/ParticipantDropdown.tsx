@@ -1,4 +1,9 @@
-import { Autocomplete, AutocompleteRenderInputParams, Box } from '@mui/material';
+import {
+  Autocomplete,
+  AutocompleteRenderInputParams,
+  Box,
+  createFilterOptions,
+} from '@mui/material';
 import unionBy from 'lodash/unionBy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +24,11 @@ import {
   ParticipantDropdownVariant,
 } from './ParticipantDropdown.types';
 import { getParticipantLabel } from './ParticipantDropdown.utils';
+
+// Team member labels omit the secret ID, so match on it too
+const filterOptions = createFilterOptions<ParticipantDropdownOption>({
+  stringify: (option) => `${option.secretId ?? ''} ${getParticipantLabel(option)}`,
+});
 
 export const ParticipantDropdown = ({
   name,
@@ -181,6 +191,7 @@ export const ParticipantDropdown = ({
         );
       }}
       getOptionLabel={getParticipantLabel}
+      filterOptions={filterOptions}
       disabled={disabled}
       popupIcon={
         <Svg
