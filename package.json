@@ -17,7 +17,7 @@
     "@popperjs/core": "2.11.8",
     "@reduxjs/toolkit": "^1.9.6",
     "@sentry/react": "^7.107.0",
-    "axios": "^1.18.0",
+    "axios": "^1.22.0",
     "buffer": "^6.0.3",
     "chart.js": "^4.4.0",
     "chartjs-adapter-date-fns": "^3.0.0",
