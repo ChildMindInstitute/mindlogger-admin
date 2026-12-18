@@ -8,9 +8,7 @@ const { t } = i18n;
 export const getSanitizedContent = (content: string) =>
   DOMPurify.sanitize(content, {
     ADD_ATTR: ['target'],
-  })
-    .replace(/&lt;/g, '<') // fix because DOMPurify replaces <,> symbols
-    .replace(/&gt;/g, '>');
+  });
 
 export const getDictionaryText = (description?: string | Record<string, string>) => {
   if (!description) return '';

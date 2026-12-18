@@ -23,6 +23,11 @@ describe('forms', () => {
         `<a target="_blank" href="https://www.test.org">Opens in new tab</a>`,
         '<a target="_blank" href="https://www.test.org">Opens in new tab</a>',
       ],
+      ['<p>a &lt; b &gt; c</p>', '<p>a &lt; b &gt; c</p>'],
+      [
+        '<code>&lt;img src=x onerror=alert(1)&gt;</code>',
+        '<code>&lt;img src=x onerror=alert(1)&gt;</code>',
+      ],
     ])('when content is "%s" then returns the content %s', (content, expected) => {
       expect(getSanitizedContent(content)).toEqual(expected);
     });
