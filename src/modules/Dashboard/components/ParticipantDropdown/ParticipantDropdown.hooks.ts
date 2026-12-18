@@ -113,7 +113,6 @@ export const useParticipantDropdown = ({
             appletId,
             search: query,
             limit: DEFAULT_ROWS_PER_PAGE,
-            shell: includedUserTypes.limitedParticipant,
           },
         }),
       );

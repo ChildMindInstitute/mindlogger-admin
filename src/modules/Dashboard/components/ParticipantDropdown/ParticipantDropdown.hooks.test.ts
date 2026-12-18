@@ -55,4 +55,27 @@ describe('useParticipantDropdown', () => {
       true,
     );
   });
+
+  test('handleSearch keeps full accounts when limited accounts are included', async () => {
+    mockGetRequestResponses({
+      // Mirrors the BE: shell=true returns limited accounts only
+      [`/workspaces/${mockedOwnerId}/applets/${mockedAppletId}/respondents`]: (params) =>
+        mockSuccessfulHttpResponse({
+          result: params.shell ? [] : [mockedFullParticipant1],
+          count: params.shell ? 0 : 1,
+        }),
+    });
+
+    const { result } = renderHookWithProviders(
+      () => useParticipantDropdown({ appletId: mockedAppletId, skip: true }),
+      { preloadedState },
+    );
+
+    const options = await result.current.handleSearch('resp', {
+      fullParticipant: true,
+      limitedParticipant: true,
+    });
+
+    expect(options.map(({ id }) => id)).toEqual([mockedFullParticipant1.details[0].subjectId]);
+  });
 });
