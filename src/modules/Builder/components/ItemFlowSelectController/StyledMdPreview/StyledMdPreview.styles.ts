@@ -1,9 +1,9 @@
 import { styled } from '@mui/material';
-import { MdPreview } from 'md-editor-rt';
 
+import { SanitizedMdPreview } from 'shared/components/MarkDownEditor/SanitizedMarkDown';
 import { theme } from 'shared/styles';
 
-export const StyledMdPreview = styled(MdPreview)({
+export const StyledMdPreview = styled(SanitizedMdPreview)({
   '--md-bk-color': 'inherit',
   '--md-bk-color-outstand': 'inherit',
   '--md-bk-hover-color': 'inherit',
