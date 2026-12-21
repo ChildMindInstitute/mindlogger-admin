@@ -456,13 +456,12 @@ export const expandSchedule = (
 
 /**
  * The range a calendar year's events are expanded over: from January 1 of the year being viewed (or from the start of
- * the schedule, for the current year), to the end of that year, or of the schedule's end date or ONCE day if later.
+ * the schedule, for the current year) to the end of that year. A window that opens inside the range is drawn whole,
+ * so one opened on December 31 runs on into January; nothing that opens after the year is drawn in it.
  */
 export const getCalendarRange = ({
-  periodicityType,
   selectedDate,
   startDate,
-  endDate,
   nextYearDateString,
   currentYear,
 }: GetCalendarRange) => {
@@ -473,13 +472,8 @@ export const getCalendarRange = ({
   } else if (anchors.length) {
     rangeFrom = Math.min(...anchors) * DAY_MS;
   }
-  const ends = [Date.UTC(currentYear + 1, 0, 1)];
-  if (endDate) ends.push((getNaiveDay(endDate) + 1) * DAY_MS);
-  if (periodicityType === Periodicity.Once && selectedDate) {
-    ends.push((getNaiveDay(selectedDate) + 1) * DAY_MS);
-  }
 
-  return { rangeFrom, rangeTo: Math.max(...ends) };
+  return { rangeFrom, rangeTo: Date.UTC(currentYear + 1, 0, 1) };
 };
 
 /**
@@ -611,10 +605,8 @@ export const createEvents = ({
 
   if (hasScheduleFields) {
     const { rangeFrom, rangeTo } = getCalendarRange({
-      periodicityType,
       selectedDate,
       startDate,
-      endDate,
       nextYearDateString,
       currentYear,
     });

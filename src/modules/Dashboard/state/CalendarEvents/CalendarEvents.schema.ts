@@ -145,12 +145,7 @@ export type ScheduleRule = Pick<
 
 export type GetCalendarRange = Pick<
   CreateEventsData,
-  | 'periodicityType'
-  | 'selectedDate'
-  | 'startDate'
-  | 'endDate'
-  | 'nextYearDateString'
-  | 'currentYear'
+  'selectedDate' | 'startDate' | 'nextYearDateString' | 'currentYear'
 >;
 
 export type GetEventsFromSpans = {
