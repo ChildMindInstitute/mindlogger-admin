@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { renderToString } from 'react-dom/server';
 import { Controller, useFormContext } from 'react-hook-form';
 import { Checkbox } from '@mui/material';
 import 'md-editor-rt/lib/style.css';
@@ -9,7 +8,7 @@ import { StyledSvgArrowContainer } from 'shared/styles';
 import { updateSelectedItemsInStorage } from 'modules/Library/utils';
 import { useAppDispatch } from 'redux/store';
 import { library } from 'redux/modules';
-import { getHighlightedText, getDictionaryText, toggleBooleanState } from 'shared/utils';
+import { getHighlightedMarkdown, getDictionaryText, toggleBooleanState } from 'shared/utils';
 
 import {
   StyledItemContainer,
@@ -69,9 +68,7 @@ export const Item = ({
     (item) => item.itemNamePlusActivityName === itemNamePlusActivityName,
   );
 
-  const highlightedTextHtml = search
-    ? renderToString(getHighlightedText(dictionaryText, search) as JSX.Element)
-    : dictionaryText;
+  const highlightedQuestion = getHighlightedMarkdown(dictionaryText, search);
 
   useEffect(() => {
     setItemVisible(!!item.expanded);
@@ -98,7 +95,7 @@ export const Item = ({
         <StyledSvgArrowContainer>
           <Svg id={itemVisible ? 'navigate-up' : 'navigate-right'} />
         </StyledSvgArrowContainer>
-        <StyledMdPreview modelValue={highlightedTextHtml} />
+        <StyledMdPreview modelValue={highlightedQuestion} />
       </StyledItemHeader>
       {itemVisible && <StyledItemContent>{renderItemContent(item, search)}</StyledItemContent>}
     </StyledItemContainer>
