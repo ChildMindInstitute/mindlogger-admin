@@ -21,6 +21,8 @@ export type CalendarEvent = {
   isOffRange?: boolean;
   eventSpanBefore?: boolean;
   eventSpanAfter?: boolean;
+  /** A day segment of a window longer than 24 hours: month and year views show every day such a window covers. */
+  isMultiDay?: boolean;
   periodicity: Periodicity;
   eventStart: Date;
   eventEnd: Date | null;

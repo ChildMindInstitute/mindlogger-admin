@@ -480,7 +480,7 @@ export const getCalendarRange = ({
 /**
  * Calendar entries for windows, one per day each window covers: the first segment has eventSpanAfter, the last
  * eventSpanBefore, and those in between both, as the two halves of an overnight window always have. A segment that
- * runs to midnight ends at 23:59, as those halves do.
+ * runs to midnight ends at 23:59, as those halves do. Segments of a window longer than 24 hours are marked isMultiDay.
  */
 export const getEventsFromSpans = ({ spans, commonProps }: GetEventsFromSpans): CalendarEvent[] =>
   spans.flatMap(({ start, end }) => {
@@ -503,6 +503,7 @@ export const getEventsFromSpans = ({ spans, commonProps }: GetEventsFromSpans): 
       eventCurrentDate: formatToYearMonthDate(segment.start),
       ...(index < segments.length - 1 && { eventSpanAfter: true }),
       ...(index > 0 && { eventSpanBefore: true }),
+      ...(end - start > DAY_MS && { isMultiDay: true }),
     }));
   });
 

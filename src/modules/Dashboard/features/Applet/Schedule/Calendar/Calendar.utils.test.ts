@@ -173,6 +173,11 @@ describe('Schedule.utils.tsx', () => {
         expect(getBorderRadius(isScheduled, spanAfter, spanBefore)).toBe(expected);
       },
     );
+
+    test('a middle day of a multi-day window has no rounded corners in time views', () => {
+      expect(getBorderRadius(true, true, true)).toBe('0');
+      expect(getBorderRadius(false, true, true)).toBe(variables.borderRadius.xs);
+    });
   });
 
   describe('eventPropGetter', () => {
