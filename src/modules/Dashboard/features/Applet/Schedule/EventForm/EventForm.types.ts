@@ -65,6 +65,8 @@ export type EventFormValues = {
   weekdays?: number[];
   over24?: boolean;
   daysAfter?: number | string | null;
+  /** Display only: once per window is today's behaviour and the only choice (see getSubmissionLimitOptions). */
+  submissionLimit?: string;
 };
 
 export type NotificationTimeTestContext = {

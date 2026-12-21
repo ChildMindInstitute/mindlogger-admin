@@ -57,6 +57,7 @@ import {
   StyledSubtitle,
 } from './AvailabilityTabV2.styles';
 import { AvailabilityTabV2Props } from './AvailabilityTabV2.types';
+import { getSubmissionLimitOptions } from './AvailabilityTabV2.utils';
 
 /** The fields whose checks read other fields: re-checked whenever the schedule changes. */
 const CROSS_CHECKED_FIELDS = [
@@ -399,6 +400,17 @@ export const AvailabilityTabV2 = ({
               data-testid={`${dataTestid}-access-before-schedule`}
             />
           </StyledWrapper>
+          <StyledSection data-testid={`${dataTestid}-submission-limit-section`}>
+            <StyledSubtitle>{t('scheduleSubmissionLimitLead')}</StyledSubtitle>
+            <SelectController
+              name="submissionLimit"
+              control={control}
+              fullWidth
+              options={getSubmissionLimitOptions()}
+              label={t('scheduleSubmissionLimit')}
+              data-testid={`${dataTestid}-submission-limit`}
+            />
+          </StyledSection>
         </>
       )}
     </>

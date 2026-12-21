@@ -13,6 +13,9 @@ import {
 } from './ScheduleModel';
 import { ScheduleFormModel } from './ScheduleModel.types';
 
+/** The submission limit the form opens with and sends nothing for: the apps' one submission per window. */
+export const SUBMISSION_LIMIT_ONCE_PER_WINDOW = 'oncePerWindow';
+
 /** The form fields the schedule model owns. startTime and endTime are the window's; startDate and endDate its dates. */
 export type ScheduleFormFields = Pick<
   EventFormValues,
@@ -24,6 +27,7 @@ export type ScheduleFormFields = Pick<
   | 'weekdays'
   | 'over24'
   | 'daysAfter'
+  | 'submissionLimit'
   | 'startTime'
   | 'endTime'
   | 'startDate'
@@ -69,6 +73,7 @@ export const getScheduleFormFields = (model: ScheduleFormModel): ScheduleFormFie
   weekdays: model.weekdays,
   over24: model.over24,
   daysAfter: model.daysAfter,
+  submissionLimit: SUBMISSION_LIMIT_ONCE_PER_WINDOW,
   startTime: model.startTime,
   endTime: model.endTime,
   startDate: parseISO(model.startDate),

@@ -256,4 +256,32 @@ describe('AvailabilityTabV2', () => {
       screen.getByText('Allow access before the window starts (from 00:00 that day)'),
     ).toBeInTheDocument();
   });
+
+  test('the submission limit is once per window; as many times as they want is disabled, coming later', async () => {
+    renderTab(scheduled());
+    const limit = screen.getByTestId(`${dataTestid}-submission-limit`);
+    expect(
+      screen.getByText('While the activity is available, the user can submit it:'),
+    ).toBeInTheDocument();
+    expect(limit.querySelector('input')).toHaveValue('oncePerWindow');
+    expect(limit).toHaveTextContent('Once per window');
+
+    await userEvent.click(limit.querySelector('.MuiSelect-select'));
+    const listbox = await screen.findByRole('listbox');
+    const [once, unlimited] = within(listbox).getAllByRole('option');
+    expect(once).toHaveTextContent('Once per window');
+    expect(once).not.toHaveAttribute('aria-disabled');
+    expect(unlimited).toHaveTextContent('As many times as they want');
+    expect(unlimited).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(unlimited.parentElement);
+    expect(
+      await screen.findByText(
+        'The apps allow one submission per scheduled window today. Unlimited submissions will come later.',
+      ),
+    ).toBeInTheDocument();
+    // It can't be chosen: the pointer can't reach it, and the value stays once per window.
+    await expect(userEvent.click(unlimited)).rejects.toThrow(/pointer-events: none/);
+    expect(formMethods.getValues('submissionLimit')).toBe('oncePerWindow');
+  });
 });

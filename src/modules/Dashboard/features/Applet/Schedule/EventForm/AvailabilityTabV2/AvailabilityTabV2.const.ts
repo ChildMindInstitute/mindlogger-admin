@@ -5,6 +5,12 @@ export const enum Recurrence {
   NotRecurring = 'notRecurring',
 }
 
+/** While a window is open, how often the activity can be submitted. Only once per window is offered today. */
+export const enum SubmissionLimit {
+  OncePerWindow = 'oncePerWindow',
+  Unlimited = 'unlimited',
+}
+
 export const recurrenceButtons = [
   { value: Recurrence.Recurring, label: 'scheduleRecurring' },
   { value: Recurrence.NotRecurring, label: 'scheduleNotRecurring' },
