@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "type": "module",
   "dependencies": {
@@ -138,7 +138,7 @@
     "@types/marked": "^5.0.2",
     "@types/mixpanel": "^2.14.6",
     "@types/mixpanel-browser": "^2.47.3",
-    "@types/node": "^24.11.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^18.2.43",
     "@types/react-beautiful-dnd": "^13.1.5",
     "@types/react-big-calendar": "^1.6.5",
