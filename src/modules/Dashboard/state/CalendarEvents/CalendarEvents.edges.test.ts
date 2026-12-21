@@ -178,3 +178,101 @@ describe('createEvents: edge changes, matching the apps', () => {
     },
   );
 });
+
+describe('createEvents: always-available, as the apps', () => {
+  const getAlwaysData = (override: Partial<CreateEventsData>) =>
+    getEventData({
+      periodicityType: Periodicity.Always,
+      isAlwaysAvailable: true,
+      // The hooks pass the activity's creation date as selectedDate.
+      selectedDate: '2026-11-20',
+      startDate: null,
+      startTime: '00:00:00',
+      endTime: '23:59:00',
+      oneTimeCompletion: false,
+      accessBeforeSchedule: null,
+      weekdays: null,
+      interval: 1,
+      lengthDays: null,
+      ...override,
+    });
+
+  test('is capped at the end of endDate, as the apps cap it', () => {
+    const entries = createEvents(getAlwaysData({ startDate: '2026-12-01', endDate: '2026-12-03' }));
+
+    expect(formatEntries(entries)).toEqual([
+      {
+        start: '2026-12-01T00:00',
+        end: '2026-12-01T23:59',
+        eventSpanAfter: false,
+        eventSpanBefore: false,
+      },
+      {
+        start: '2026-12-02T00:00',
+        end: '2026-12-02T23:59',
+        eventSpanAfter: false,
+        eventSpanBefore: false,
+      },
+      {
+        start: '2026-12-03T00:00',
+        end: '2026-12-03T23:59',
+        eventSpanAfter: false,
+        eventSpanBefore: false,
+      },
+    ]);
+    expect(entries[0]).toMatchObject({
+      alwaysAvailable: true,
+      allDay: true,
+      backgroundColor: '#111111',
+      periodicity: Periodicity.Always,
+      eventCurrentDate: '01 Dec 2026',
+    });
+  });
+
+  test('"available from" opens on startDate at startTime, as the apps open it', () => {
+    const entries = createEvents(getAlwaysData({ startDate: '2026-12-01', startTime: '09:00:00' }));
+
+    expect(entries).toHaveLength(31);
+    expect(formatEntries(entries).slice(0, 2)).toEqual([
+      {
+        start: '2026-12-01T09:00',
+        end: '2026-12-01T23:59',
+        eventSpanAfter: false,
+        eventSpanBefore: false,
+      },
+      {
+        start: '2026-12-02T00:00',
+        end: '2026-12-02T23:59',
+        eventSpanAfter: false,
+        eventSpanBefore: false,
+      },
+    ]);
+    expect(formatEntries(entries).at(-1)?.start).toBe('2026-12-31T00:00');
+  });
+
+  test('with no startDate, is drawn from the creation date to the end of the year, as before', () => {
+    const entries = createEvents(getAlwaysData({ selectedDate: '2026-03-10' }));
+
+    expect(entries).toHaveLength(297);
+    expect(formatEntries(entries)[0]).toEqual({
+      start: '2026-03-10T00:00',
+      end: '2026-03-10T23:59',
+      eventSpanAfter: false,
+      eventSpanBefore: false,
+    });
+    expect(formatEntries(entries).at(-1)?.end).toBe('2026-12-31T23:59');
+  });
+
+  test('with no startDate, fills the whole of a later year when that year is viewed', () => {
+    const entries = createEvents(
+      getAlwaysData({
+        selectedDate: '2026-03-10',
+        nextYearDateString: '2027-01-01',
+        currentYear: 2027,
+      }),
+    );
+
+    expect(entries).toHaveLength(365);
+    expect(formatEntries(entries)[0].start).toBe('2027-01-01T00:00');
+  });
+});

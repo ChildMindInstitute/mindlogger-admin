@@ -152,3 +152,12 @@ export type GetEventsFromSpans = {
   spans: NaiveSpan[];
   commonProps: Omit<CalendarEvent, 'id' | 'start' | 'end'>;
 };
+
+export type GetAlwaysAvailableEvents = {
+  window: NaiveWindow;
+  /** Where a window with no start (no startDate) is drawn from. */
+  fallbackStart: NaiveDateTime;
+  rangeFrom: NaiveDateTime;
+  rangeTo: NaiveDateTime;
+  commonProps: Omit<CalendarEvent, 'id' | 'start' | 'end'>;
+};

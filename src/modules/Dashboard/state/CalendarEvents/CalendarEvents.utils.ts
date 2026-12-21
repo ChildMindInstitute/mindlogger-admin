@@ -30,6 +30,7 @@ import {
   GetEventsArrayFromDates,
   GetCalendarRange,
   GetEventsFromSpans,
+  GetAlwaysAvailableEvents,
   NaiveDateTime,
   NaiveSpan,
   NaiveWindow,
@@ -505,6 +506,38 @@ export const getEventsFromSpans = ({ spans, commonProps }: GetEventsFromSpans): 
     }));
   });
 
+/**
+ * Calendar entries for an always-available window: one all-day entry per day, from the window's start (startDate at
+ * startTime; with no startDate, 00:00 on `fallbackStart`, the activity's creation date) to the end of endDate, cut to
+ * the range. A day that runs to midnight ends at 23:59, as before.
+ */
+export const getAlwaysAvailableEvents = ({
+  window,
+  fallbackStart,
+  rangeFrom,
+  rangeTo,
+  commonProps,
+}: GetAlwaysAvailableEvents): CalendarEvent[] => {
+  const from = Math.max(window.start ?? fallbackStart, rangeFrom);
+  const to = Math.min(window.end ?? rangeTo, rangeTo);
+  const events: CalendarEvent[] = [];
+  for (let day = Math.floor(from / DAY_MS); day * DAY_MS < to; day++) {
+    const dayEnd = (day + 1) * DAY_MS;
+    const start = getLocalDateFromNaive(Math.max(from, day * DAY_MS));
+    events.push({
+      ...commonProps,
+      id: uniqueId('event-'),
+      start,
+      end: getLocalDateFromNaive(
+        to < dayEnd ? to : day * DAY_MS + getNaiveMinutes(DEFAULT_API_END_TIME) * MINUTE_MS,
+      ),
+      eventCurrentDate: formatToYearMonthDate(start),
+    });
+  }
+
+  return events;
+};
+
 export const createEvents = ({
   activityOrFlowId,
   eventId,
@@ -603,14 +636,14 @@ export const createEvents = ({
     endTime: removeSecondsFromTime(endTime),
   };
 
-  if (hasScheduleFields) {
+  if (hasScheduleFields || isAlwaysAvailable) {
     const { rangeFrom, rangeTo } = getCalendarRange({
       selectedDate,
       startDate,
       nextYearDateString,
       currentYear,
     });
-    const { occurrences } = expandSchedule(
+    const { occurrences, windows } = expandSchedule(
       {
         periodicityType,
         selectedDate,
@@ -627,6 +660,20 @@ export const createEvents = ({
       rangeFrom,
       rangeTo,
     );
+
+    if (isAlwaysAvailable) {
+      // As the apps: open from startDate at startTime (or, with no startDate, from the creation date the caller
+      // passes as selectedDate) to the end of endDate.
+      return windows.flatMap((window) =>
+        getAlwaysAvailableEvents({
+          window,
+          fallbackStart: selectedDate ? parseNaiveDateTime(selectedDate) : rangeFrom,
+          rangeFrom,
+          rangeTo,
+          commonProps,
+        }),
+      );
+    }
 
     // One continuous window per run of overlapping occurrences, as the schedule prototype draws them.
     return getEventsFromSpans({ spans: mergeNaiveSpans(occurrences), commonProps });

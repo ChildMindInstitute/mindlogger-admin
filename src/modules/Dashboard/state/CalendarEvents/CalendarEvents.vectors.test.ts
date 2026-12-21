@@ -170,6 +170,43 @@ const getExpectedDrawnWindows = ({ occurrences }: VectorCase) =>
       return merged;
     }, []);
 
+const isAlwaysAvailable = ({ event }: VectorCase) => event.availabilityType === 'AlwaysAvailable';
+
+/**
+ * An always-available case as the calendar draws it: one all-day entry per day, so the days are joined where they
+ * touch, and cut to the vector's range (the calendar draws a window with no end to the end of the year).
+ */
+const getDrawnAlwaysWindow = (vectorCase: VectorCase) => {
+  const from = toLocalNaive(vectorCase.range.from);
+  const to = toLocalNaive(vectorCase.range.to);
+
+  return getDrawnWindows(vectorCase)
+    .reduce((joined: [string, string][], [start, end]) => {
+      const last = joined[joined.length - 1];
+      if (last && start <= last[1]) {
+        if (end > last[1]) last[1] = end;
+      } else {
+        joined.push([start, end]);
+      }
+
+      return joined;
+    }, [])
+    .map(([start, end]) => [start < from ? from : start, end > to ? to : end]);
+};
+
+/** The vector's always-available window cut to its range, an unbounded end at the range's end. */
+const getExpectedAlwaysWindow = (vectorCase: VectorCase) => {
+  const from = toLocalNaive(vectorCase.range.from);
+  const to = toLocalNaive(vectorCase.range.to);
+
+  return vectorCase.windows.map(([start, end]) => {
+    const localStart = start === null ? from : toLocalNaive(start);
+    const localEnd = end === null ? to : toLocalNaive(end);
+
+    return [localStart < from ? from : localStart, localEnd > to ? to : localEnd];
+  });
+};
+
 describe('schedule vectors', () => {
   test('the fixture is the version this test reads, with all 24 cases', () => {
     expect(vectors.version).toBe(1);
@@ -196,21 +233,15 @@ describe('schedule vectors', () => {
     );
   });
 
-  // ALWAYS is drawn as before (an all-day entry per day from selectedDate to the end of the year, endDate ignored, as
-  // the existing createEvents test for Always periodicity asserts), so its vectors are checked on expandSchedule only.
   describe('createEvents draws the merged occurrences', () => {
-    const scheduledCases = cases.filter(
-      ({ event }) => event.availabilityType !== 'AlwaysAvailable',
-    );
-
-    test('every scheduled case is drawn', () => {
-      expect(scheduledCases).toHaveLength(22);
-    });
-
-    test.each(scheduledCases.map((vectorCase) => [vectorCase.name, vectorCase] as const))(
+    test.each(cases.map((vectorCase) => [vectorCase.name, vectorCase] as const))(
       '%s',
       (_, vectorCase) => {
-        expect(getDrawnWindows(vectorCase)).toEqual(getExpectedDrawnWindows(vectorCase));
+        if (isAlwaysAvailable(vectorCase)) {
+          expect(getDrawnAlwaysWindow(vectorCase)).toEqual(getExpectedAlwaysWindow(vectorCase));
+        } else {
+          expect(getDrawnWindows(vectorCase)).toEqual(getExpectedDrawnWindows(vectorCase));
+        }
       },
     );
   });
