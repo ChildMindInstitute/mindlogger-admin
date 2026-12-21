@@ -131,6 +131,7 @@ errors do.
 | REACT_APP_DEVELOP_BUILD_VERSION  | no       | null                  | Footer app build number                                        |
 | REACT_APP_MIXPANEL_TOKEN         | no       | null                  | Mixpanel token                                                 |
 | REACT_APP_LAUNCHDARKLY_CLIENT_ID | no       | null                  | LaunchDarkly client key to choose target environment           |
+| REACT_APP_FEATURE_FLAG_DEFAULTS  | no       | null                  | Only when REACT_APP_LAUNCHDARKLY_CLIENT_ID is empty: JSON flag values used instead of the coded defaults, e.g. `{"enableScheduleModel":true}` |
 | REACT_APP_DD_APP_ID              | no       | ""                    | DataDog RUM App ID                                             |
 | REACT_APP_DD_CLIENT_TOKEN        | no       | ""                    | DataDog RUM Client token                                       |
 | REACT_APP_DD_VERSION             | no       | local                 | Current admin panel version                                    |

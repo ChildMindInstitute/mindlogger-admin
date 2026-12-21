@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly REACT_APP_DSN: string;
   readonly REACT_APP_TRACE_PROPAGATION_TARGETS: string;
   readonly REACT_APP_LAUNCHDARKLY_CLIENT_ID: string;
+  /** JSON flag values used only when REACT_APP_LAUNCHDARKLY_CLIENT_ID is empty, e.g. {"enableScheduleModel":true}. */
+  readonly REACT_APP_FEATURE_FLAG_DEFAULTS?: string;
   readonly REACT_APP_API_DOMAIN: string;
   readonly REACT_APP_MIXPANEL_TOKEN: string;
   readonly REACT_APP_WEB_URI: string;

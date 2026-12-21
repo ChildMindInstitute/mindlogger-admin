@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useFlags, useLDClient } from 'launchdarkly-react-client-sdk';
 
 import { FeatureFlagDefaults } from 'shared/hooks/useFeatureFlags.const';
+import { getFeatureFlagDefaults } from 'shared/hooks/useFeatureFlags.utils';
 import { FeatureFlags } from 'shared/types/featureFlags';
 
 /**
@@ -23,8 +24,10 @@ export const useFeatureFlags = () => {
 
   const featureFlags = useMemo(() => {
     const keys = Object.keys(FeatureFlagDefaults) as (keyof typeof FeatureFlagDefaults)[];
+    // The coded defaults, or with no LaunchDarkly client ID, REACT_APP_FEATURE_FLAG_DEFAULTS over them.
+    const defaults = getFeatureFlagDefaults();
     const features: FeatureFlags = {};
-    keys.forEach((key) => (features[key] = flags[key] ?? FeatureFlagDefaults[key]));
+    keys.forEach((key) => (features[key] = flags[key] ?? defaults[key]));
 
     return features;
   }, [flags]);
