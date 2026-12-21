@@ -11,6 +11,8 @@ import {
 } from 'modules/Dashboard/api';
 import { CalendarEvent } from 'modules/Dashboard/state';
 
+import type { ScheduleRepeatUnit } from './ScheduleModel/ScheduleModel.types';
+
 export type EventFormRef = {
   submitForm: () => void;
   processEvent: () => void;
@@ -53,6 +55,16 @@ export type EventFormValues = {
   idleTime: string;
   notifications: EventNotifications;
   reminder: FormReminder;
+  // The Iteration 3/4 schedule form's own fields, set only with enableScheduleModel (see ScheduleModel). It keeps the
+  // window's times in startTime and endTime, and its dates in startDate and endDate (a Date even with noEndDate).
+  recurring?: boolean;
+  allDay?: boolean;
+  noEndDate?: boolean;
+  repeatEvery?: number | string;
+  repeatUnit?: ScheduleRepeatUnit;
+  weekdays?: number[];
+  over24?: boolean;
+  daysAfter?: number | string | null;
 };
 
 export type NotificationTimeTestContext = {
@@ -87,6 +99,8 @@ export type GetEventFromTabs = {
   hasAlwaysAvailableOption?: boolean;
   'data-testid'?: string;
   removeWarnings?: EventFormWarnings;
+  /** enableScheduleModel: the Iteration 3/4 Availability tab. */
+  isScheduleModel?: boolean;
 };
 
 export type GetDaysInPeriod = {

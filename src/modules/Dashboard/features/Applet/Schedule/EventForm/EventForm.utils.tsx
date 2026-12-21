@@ -24,6 +24,7 @@ import { DEFAULT_END_TIME, DEFAULT_START_TIME } from 'shared/consts';
 
 import { convertDateToYearMonthDay } from '../Schedule.utils';
 import { AvailabilityTab } from './AvailabilityTab';
+import { AvailabilityTabV2 } from './AvailabilityTabV2';
 import { NotificationsTab } from './NotificationsTab';
 import { TimersTab } from './TimersTab';
 import {
@@ -47,6 +48,18 @@ import {
   GetReminder,
   StartEndTimeTestContext,
 } from './EventForm.types';
+import {
+  getAvailabilityPayload,
+  getDefaultScheduleFormModel,
+  getIsAnyTimeInWindow,
+  getIsScheduleBeyondOriginalModel,
+  getScheduleFormFields,
+  getScheduleFormModel,
+  getScheduleErrors,
+  getScheduleFormModelFromValues,
+  ScheduleErrorField,
+  StoredSchedule,
+} from './ScheduleModel';
 
 const { t } = i18n;
 
@@ -57,11 +70,18 @@ export const getEventFormTabs = ({
   hasAlwaysAvailableOption,
   'data-testid': dataTestid,
   removeWarnings,
+  isScheduleModel,
 }: GetEventFromTabs) => [
   {
     labelKey: 'availability',
     id: 'event-form-availability',
-    content: (
+    content: isScheduleModel ? (
+      <AvailabilityTabV2
+        hasAlwaysAvailableOption={hasAlwaysAvailableOption}
+        data-testid={`${dataTestid}-availability`}
+        removeWarnings={removeWarnings}
+      />
+    ) : (
       <AvailabilityTab
         hasAlwaysAvailableOption={hasAlwaysAvailableOption}
         data-testid={`${dataTestid}-availability`}
@@ -172,6 +192,21 @@ export const getTimeComparison = (message: string) =>
     otherwise: (schema) => schema,
   });
 
+/**
+ * enableScheduleModel: the schedule model's check for one field (ScheduleModel's getScheduleErrors), with the words
+ * the prototype shows. Checks read the whole form, so the tab re-checks these fields when the schedule changes.
+ */
+export const scheduleFieldTest = (field: ScheduleErrorField) =>
+  function scheduleTest(this: yup.TestContext) {
+    const values = this.parent as Partial<EventFormValues>;
+    if (values.alwaysAvailable) return true;
+    const error = getScheduleErrors(getScheduleFormModelFromValues(values)).find(
+      (scheduleError) => scheduleError.field === field,
+    );
+
+    return error ? this.createError({ message: t(error.key, error.values) }) : true;
+  };
+
 export const timerDurationTest = (value: string | undefined) => {
   if (!value) {
     return false;
@@ -221,6 +256,10 @@ export const getNotificationTimeComparison = ({
         const startTimeValue = testContext.from[1].value.startTime;
         const endTimeValue = testContext.from[1].value.endTime;
         const { fromTime, toTime } = testContext.parent;
+
+        // The schedule model's form: with windows of 24 hours or more, any time is inside one.
+        if (getIsAnyTimeInWindow(testContext.from[1].value as Partial<EventFormValues>))
+          return true;
 
         if (
           !startTimeValue ||
@@ -349,7 +388,11 @@ export const getReminder = ({ type, reminder }: GetReminder) => {
   };
 };
 
-export const getDefaultValues = (defaultStartDate: Date, editedEvent?: CalendarEvent) => {
+export const getDefaultValues = (
+  defaultStartDate: Date,
+  editedEvent?: CalendarEvent,
+  scheduleModel?: { storedSchedule?: StoredSchedule | null },
+) => {
   const {
     alwaysAvailable: eventAlwaysAvailable,
     eventStart,
@@ -398,7 +441,7 @@ export const getDefaultValues = (defaultStartDate: Date, editedEvent?: CalendarE
       reminder: notification?.reminder,
     }) || null;
 
-  return {
+  const values = {
     activityOrFlowId,
     alwaysAvailable,
     oneTimeCompletion,
@@ -414,6 +457,47 @@ export const getDefaultValues = (defaultStartDate: Date, editedEvent?: CalendarE
     periodicity,
     notifications,
     reminder,
+  };
+
+  if (!scheduleModel) return values;
+
+  // enableScheduleModel: the schedule as the Iteration 3/4 form holds it. An always-available event keeps its
+  // periodicity, and the schedule fields open on the form's defaults for when scheduled access is chosen.
+  const day = convertDateToYearMonthDay(defaultStartDate);
+  const { storedSchedule } = scheduleModel;
+  const model =
+    storedSchedule && !alwaysAvailable
+      ? getScheduleFormModel(storedSchedule, day)
+      : getDefaultScheduleFormModel(day);
+  const { periodicity: schedulePeriodicity, ...scheduleFields } = getScheduleFormFields(model);
+
+  return {
+    ...values,
+    ...scheduleFields,
+    periodicity: alwaysAvailable ? periodicity : schedulePeriodicity,
+  };
+};
+
+/**
+ * The stored event behind a calendar event, with the fields the calendar event doesn't keep (selectedDate, weekdays,
+ * interval, lengthDays). Without it (not loaded), what the calendar event has: its dates and times.
+ */
+export const getStoredSchedule = (
+  eventsData: CreateEventsData[],
+  editedEvent?: CalendarEvent,
+): StoredSchedule | null => {
+  if (!editedEvent) return null;
+  const eventData = eventsData.find(({ eventId }) => eventId === editedEvent.eventId);
+  if (eventData) return eventData;
+  const startDate = convertDateToYearMonthDay(editedEvent.eventStart);
+
+  return {
+    periodicityType: editedEvent.periodicity,
+    selectedDate: startDate,
+    startDate,
+    endDate: editedEvent.eventEnd ? convertDateToYearMonthDay(editedEvent.eventEnd) : null,
+    startTime: editedEvent.startTime,
+    endTime: editedEvent.endTime,
   };
 };
 
@@ -457,18 +541,6 @@ export const getIdWithoutRegex = (activityOrFlowId: string) => {
   return { isFlowId, id };
 };
 
-type StoredSchedule = Pick<
-  CreateEventsData,
-  | 'periodicityType'
-  | 'selectedDate'
-  | 'startDate'
-  | 'startTime'
-  | 'endTime'
-  | 'weekdays'
-  | 'interval'
-  | 'lengthDays'
->;
-
 /**
  * The weekdays, interval and lengthDays of the edited event, to send back with a save: this form doesn't show them, and
  * the backend reads a body without them as the original model, so "every 2 weeks on Mon and Thu" would come back as
@@ -508,6 +580,7 @@ export const getEventPayload = (
   getValues: UseFormGetValues<EventFormValues>,
   respondentId?: string,
   storedSchedule?: StoredSchedule,
+  isScheduleModel = false,
 ) => {
   const [
     activityOrFlowId,
@@ -565,6 +638,19 @@ export const getEventPayload = (
   };
 
   body.timer = getTimer(timerType, timerDuration, idleTime);
+
+  if (isScheduleModel) {
+    return {
+      ...body,
+      ...getAvailabilityPayload({
+        alwaysAvailable,
+        oneTimeCompletion,
+        accessBeforeSchedule,
+        alwaysDate: convertDateToYearMonthDay(defaultStartDate),
+        model: getScheduleFormModelFromValues(getValues()),
+      }),
+    };
+  }
 
   if (alwaysAvailable) {
     body.oneTimeCompletion = oneTimeCompletion;
@@ -625,6 +711,8 @@ export const activityAvailabilityAtDayTest = (
   testContext: yup.TestContext<yup.AnyObject>,
 ) => {
   if (!value || value === 0) return true;
+  // The schedule model's form, with a shape the original model can't hold: the day count below doesn't know it.
+  if (getIsScheduleBeyondOriginalModel(testContext.from?.[1]?.value)) return true;
   const { startDate, endDate, periodicity, isCrossDayEvent } =
     getActivityIncompleteCommonFields(testContext);
   if (periodicity === Periodicity.Once) {
@@ -687,6 +775,8 @@ export const reminderTimeTest = (
   testContext: yup.TestContext<yup.AnyObject>,
 ) => {
   if (!value) return true;
+  // The schedule model's form: with windows of 24 hours or more, any time is inside one.
+  if (getIsAnyTimeInWindow(testContext.from?.[1]?.value)) return true;
   const time = value;
   const { activityIncomplete } = testContext.parent;
   const { startTime, endTime, startDate, endDate, periodicity, isCrossDayEvent } =
