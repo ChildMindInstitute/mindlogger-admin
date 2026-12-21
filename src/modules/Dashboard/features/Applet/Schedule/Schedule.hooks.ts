@@ -54,6 +54,7 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
             timer,
             id: eventId,
             notification,
+            lengthDays,
           },
         ) => {
           const activityOrFlowId = activityId || flowId || '';
@@ -62,7 +63,14 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
           );
 
           if (currentActivityOrFlow && !currentActivityOrFlow?.isHidden) {
-            const { type: periodicityType, selectedDate, startDate, endDate } = periodicity;
+            const {
+              type: periodicityType,
+              selectedDate,
+              startDate,
+              endDate,
+              weekdays,
+              interval,
+            } = periodicity;
             const activityOrFlowName = currentActivityOrFlow?.name || '';
             const activityOrFlowCreatedAt = convertDateToYearMonthDay(
               currentActivityOrFlow?.createdAt
@@ -127,6 +135,9 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
               timerType,
               timer,
               notification,
+              weekdays,
+              interval,
+              lengthDays,
             };
 
             if (dataToCreateEvent) {

@@ -44,6 +44,10 @@ export type CreateEventsData = {
   colors: string[];
   nextYearDateString: string | null;
   currentYear: number;
+  /** Absent or null on events from older backends: derived from the old fields (see expandSchedule). */
+  weekdays?: Event['periodicity']['weekdays'];
+  interval?: Event['periodicity']['interval'];
+  lengthDays?: Event['lengthDays'];
 } & Pick<
   Event,
   | 'flowId'
@@ -107,4 +111,49 @@ export type GetEventsArrayFromDates = {
   startTime?: string | null;
   endTime?: string | null;
   isCrossDayEvent: boolean;
+};
+
+/** A naive local date-time ("2026-12-21T07:30", no zone) as milliseconds read as if UTC: wall-clock arithmetic. */
+export type NaiveDateTime = number;
+
+export type NaiveSpan = { start: NaiveDateTime; end: NaiveDateTime };
+
+/** When an activity can be started. A null start or end is unbounded (an always-available event with no dates). */
+export type NaiveWindow = { start: NaiveDateTime | null; end: NaiveDateTime | null };
+
+export type ScheduleExpansion = {
+  /** One per window, whole: cut only at the period's end. */
+  occurrences: NaiveSpan[];
+  /** Occurrences, from 00:00 with access before the start, merged where they overlap. */
+  windows: NaiveWindow[];
+};
+
+export type ScheduleRule = Pick<
+  CreateEventsData,
+  | 'periodicityType'
+  | 'selectedDate'
+  | 'startDate'
+  | 'endDate'
+  | 'startTime'
+  | 'endTime'
+  | 'isAlwaysAvailable'
+  | 'accessBeforeSchedule'
+  | 'weekdays'
+  | 'interval'
+  | 'lengthDays'
+>;
+
+export type GetCalendarRange = Pick<
+  CreateEventsData,
+  | 'periodicityType'
+  | 'selectedDate'
+  | 'startDate'
+  | 'endDate'
+  | 'nextYearDateString'
+  | 'currentYear'
+>;
+
+export type GetEventsFromSpans = {
+  spans: NaiveSpan[];
+  commonProps: Omit<CalendarEvent, 'id' | 'start' | 'end'>;
 };

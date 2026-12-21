@@ -28,6 +28,13 @@ import {
   GetEventStartDateTime,
   GetEventEndDateTime,
   GetEventsArrayFromDates,
+  GetCalendarRange,
+  GetEventsFromSpans,
+  NaiveDateTime,
+  NaiveSpan,
+  NaiveWindow,
+  ScheduleExpansion,
+  ScheduleRule,
 } from './CalendarEvents.schema';
 
 const LENGTH_TO_SET_ID_IS_HIDDEN = 2;
@@ -259,6 +266,251 @@ export const getEventsArrayFromDates = ({
     }
   });
 
+/*
+ * Schedule expansion, a port of the backend's reference expander (src/apps/schedule/domain/schedule/occurrences.py in
+ * mindlogger-backend-refactor), checked against its shared test vectors (__fixtures__/schedule-vectors.json):
+ * - A window opens on day D at startTime and closes lengthDays days later at endTime.
+ * - DAILY opens every `interval` days counted from startDate. WEEKLY and WEEKDAYS open on their weekdays, in every
+ *   `interval`-th Monday-start week counted from the week holding startDate. MONTHLY opens on selectedDate's day of
+ *   the month, clamped to the month's last day. ONCE opens on selectedDate.
+ * - A window must open inside the period (00:00 on startDate to the end of endDate) and is cut at its end.
+ * - With access before the start, a window can be started from 00:00 of the day it opens.
+ * - Windows that overlap merge; windows that only touch stay apart.
+ * Missing weekdays, interval and lengthDays (older backends) are derived from the old fields, as the backend does.
+ * All arithmetic is on naive local date-times, so the result never depends on the time zone.
+ */
+const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+const WORKING_DAYS = [1, 2, 3, 4, 5];
+// How far before a range to look for a window that opened earlier and is still open: the longest window, plus a day
+// for the time of day, plus a month so MONTHLY's clamp is found from the month before.
+const LOOKBACK_DAYS = 30 + 1 + 31;
+
+/** Days since 1970-01-01 of a YYYY-MM-DD date. */
+const getNaiveDay = (date: string) => {
+  const [year, month, day] = date.split('-').map(Number);
+
+  return Date.UTC(year, month - 1, day) / DAY_MS;
+};
+
+/** Minutes after midnight of an HH:mm or HH:mm:ss time; 00:00 when there is none. */
+const getNaiveMinutes = (time?: string | null) => {
+  if (!time) return 0;
+  const [hours, minutes] = time.split(':').map(Number);
+
+  return hours * 60 + minutes;
+};
+
+/** "2026-12-21T07:30" (or a bare date, read as 00:00) as a NaiveDateTime. */
+export const parseNaiveDateTime = (value: string): NaiveDateTime => {
+  const [date, time] = value.split('T');
+
+  return getNaiveDay(date) * DAY_MS + getNaiveMinutes(time) * MINUTE_MS;
+};
+
+/** A NaiveDateTime as "2026-12-21T07:30". */
+export const formatNaiveDateTime = (value: NaiveDateTime) =>
+  new Date(value).toISOString().slice(0, 16);
+
+/** The local Date showing the same wall-clock time (a time in a skipped DST hour moves, as `new Date()` moves it). */
+export const getLocalDateFromNaive = (value: NaiveDateTime) => {
+  const date = new Date(value);
+
+  return new Date(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+  );
+};
+
+/** ISO weekday of a day number: 1 = Monday ... 7 = Sunday. */
+const getIsoWeekday = (day: number) => new Date(day * DAY_MS).getUTCDay() || 7;
+
+const getMonday = (day: number) => day - (getIsoWeekday(day) - 1);
+
+const getPositiveModulo = (value: number, divisor: number) =>
+  ((value % divisor) + divisor) % divisor;
+
+/** The selected day's day of the month in the given month, clamped to the month's last day. */
+const getMonthlyDay = (selectedDay: number, year: number, month: number) => {
+  const lastDayOfMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const dayOfMonth = Math.min(new Date(selectedDay * DAY_MS).getUTCDate(), lastDayOfMonth);
+
+  return Date.UTC(year, month, dayOfMonth) / DAY_MS;
+};
+
+/** lengthDays as sent, or derived as for a legacy row: 1 when the end time is before the start time, else 0. */
+export const getEffectiveLengthDays = ({
+  lengthDays,
+  startTime,
+  endTime,
+}: Pick<ScheduleRule, 'lengthDays' | 'startTime' | 'endTime'>) => {
+  if (lengthDays !== null && lengthDays !== undefined) return lengthDays;
+
+  return getNaiveMinutes(endTime) < getNaiveMinutes(startTime) ? 1 : 0;
+};
+
+/** The ISO weekdays a WEEKLY or WEEKDAYS rule opens on: as sent, or derived as for a legacy row. */
+export const getEffectiveWeekdays = ({
+  weekdays,
+  periodicityType,
+  selectedDate,
+}: Pick<ScheduleRule, 'weekdays' | 'periodicityType' | 'selectedDate'>) => {
+  if (weekdays) return [...new Set(weekdays)].sort((a, b) => a - b);
+  if (periodicityType === Periodicity.Weekdays) return WORKING_DAYS;
+  if (selectedDate) return [getIsoWeekday(getNaiveDay(selectedDate))];
+
+  return [];
+};
+
+/** Merges spans that overlap. Spans that only touch stay apart. */
+export const mergeNaiveSpans = (spans: NaiveSpan[]): NaiveSpan[] =>
+  [...spans]
+    .sort((a, b) => a.start - b.start)
+    .reduce((merged: NaiveSpan[], span) => {
+      const last = merged[merged.length - 1];
+      if (last && span.start < last.end) {
+        last.end = Math.max(last.end, span.end);
+      } else {
+        merged.push({ ...span });
+      }
+
+      return merged;
+    }, []);
+
+/** The occurrences and windows of a schedule that overlap [rangeFrom, rangeTo). */
+export const expandSchedule = (
+  rule: ScheduleRule,
+  rangeFrom: NaiveDateTime,
+  rangeTo: NaiveDateTime,
+): ScheduleExpansion => {
+  const { periodicityType, selectedDate, startDate, endDate, isAlwaysAvailable } = rule;
+  const startDay = startDate ? getNaiveDay(startDate) : null;
+  const endDay = endDate ? getNaiveDay(endDate) : null;
+  const selectedDay = selectedDate ? getNaiveDay(selectedDate) : null;
+  const timeFrom = getNaiveMinutes(rule.startTime) * MINUTE_MS;
+  const timeTo = getNaiveMinutes(rule.endTime) * MINUTE_MS;
+  const periodStart = startDay === null ? null : startDay * DAY_MS;
+  const periodEnd = endDay === null ? null : (endDay + 1) * DAY_MS;
+
+  if (isAlwaysAvailable || periodicityType === Periodicity.Always) {
+    const opens = periodStart === null ? null : periodStart + timeFrom;
+    const overlaps =
+      (periodEnd === null || periodEnd > rangeFrom) && (opens === null || opens < rangeTo);
+
+    return { occurrences: [], windows: overlaps ? [{ start: opens, end: periodEnd }] : [] };
+  }
+
+  const lengthDays = getEffectiveLengthDays(rule);
+  const weekdays = getEffectiveWeekdays(rule);
+  const interval = Math.max(rule.interval || 1, 1);
+
+  const opensOn = (day: number) => {
+    switch (periodicityType) {
+      case Periodicity.Once:
+        return day === selectedDay;
+      case Periodicity.Daily:
+        return startDay === null || getPositiveModulo(day - startDay, interval) === 0;
+      case Periodicity.Weekly:
+      case Periodicity.Weekdays:
+        if (!weekdays.includes(getIsoWeekday(day))) return false;
+        if (startDay === null) return true;
+
+        return (
+          getPositiveModulo(Math.floor((getMonday(day) - getMonday(startDay)) / 7), interval) === 0
+        );
+      case Periodicity.Monthly: {
+        if (selectedDay === null || day < selectedDay) return false;
+        const date = new Date(day * DAY_MS);
+
+        return day === getMonthlyDay(selectedDay, date.getUTCFullYear(), date.getUTCMonth());
+      }
+      default:
+        return false;
+    }
+  };
+
+  const occurrences: NaiveSpan[] = [];
+  const windows: NaiveSpan[] = [];
+  const lastDay = Math.floor(rangeTo / DAY_MS) + 1;
+  for (let day = Math.floor(rangeFrom / DAY_MS) - LOOKBACK_DAYS; day < lastDay; day++) {
+    const isInPeriod = (startDay === null || day >= startDay) && (endDay === null || day <= endDay);
+    if (!isInPeriod || !opensOn(day)) continue;
+
+    const opens = day * DAY_MS + timeFrom;
+    const closes = Math.min((day + lengthDays) * DAY_MS + timeTo, periodEnd ?? Infinity);
+    if (closes <= opens || closes <= rangeFrom) continue;
+
+    const starts = Math.max(
+      rule.accessBeforeSchedule ? day * DAY_MS : opens,
+      periodStart ?? -Infinity,
+    );
+    if (opens < rangeTo) occurrences.push({ start: opens, end: closes });
+    if (starts < rangeTo) windows.push({ start: starts, end: closes });
+  }
+
+  return { occurrences, windows: mergeNaiveSpans(windows) as NaiveWindow[] };
+};
+
+/**
+ * The range a calendar year's events are expanded over: from January 1 of the year being viewed (or from the start of
+ * the schedule, for the current year), to the end of that year, or of the schedule's end date or ONCE day if later.
+ */
+export const getCalendarRange = ({
+  periodicityType,
+  selectedDate,
+  startDate,
+  endDate,
+  nextYearDateString,
+  currentYear,
+}: GetCalendarRange) => {
+  const anchors = [startDate, selectedDate].flatMap((date) => (date ? [getNaiveDay(date)] : []));
+  let rangeFrom = Date.UTC(currentYear, 0, 1);
+  if (nextYearDateString) {
+    rangeFrom = parseNaiveDateTime(nextYearDateString);
+  } else if (anchors.length) {
+    rangeFrom = Math.min(...anchors) * DAY_MS;
+  }
+  const ends = [Date.UTC(currentYear + 1, 0, 1)];
+  if (endDate) ends.push((getNaiveDay(endDate) + 1) * DAY_MS);
+  if (periodicityType === Periodicity.Once && selectedDate) {
+    ends.push((getNaiveDay(selectedDate) + 1) * DAY_MS);
+  }
+
+  return { rangeFrom, rangeTo: Math.max(...ends) };
+};
+
+/**
+ * Calendar entries for windows, one per day each window covers: the first segment has eventSpanAfter, the last
+ * eventSpanBefore, and those in between both, as the two halves of an overnight window always have. A segment that
+ * runs to midnight ends at 23:59, as those halves do.
+ */
+export const getEventsFromSpans = ({ spans, commonProps }: GetEventsFromSpans): CalendarEvent[] =>
+  spans.flatMap(({ start, end }) => {
+    const segments: { start: Date; end: Date }[] = [];
+    for (let day = Math.floor(start / DAY_MS); day * DAY_MS < end; day++) {
+      const dayEnd = (day + 1) * DAY_MS;
+      const segmentEnd =
+        end < dayEnd ? end : day * DAY_MS + getNaiveMinutes(DEFAULT_API_END_TIME) * MINUTE_MS;
+      segments.push({
+        start: getLocalDateFromNaive(Math.max(start, day * DAY_MS)),
+        end: getLocalDateFromNaive(segmentEnd),
+      });
+    }
+
+    return segments.map((segment, index) => ({
+      ...commonProps,
+      id: uniqueId('event-'),
+      start: segment.start,
+      end: segment.end,
+      eventCurrentDate: formatToYearMonthDate(segment.start),
+      ...(index < segments.length - 1 && { eventSpanAfter: true }),
+      ...(index > 0 && { eventSpanBefore: true }),
+    }));
+  });
+
 export const createEvents = ({
   activityOrFlowId,
   eventId,
@@ -279,8 +531,17 @@ export const createEvents = ({
   timerType,
   timer,
   notification,
+  weekdays,
+  interval,
+  lengthDays,
 }: CreateEventsData): CalendarEvent[] => {
   const newDate = new Date();
+  // Events that carry the new fields are expanded by expandSchedule; events from older backends keep the code below.
+  const hasScheduleFields =
+    !isAlwaysAvailable &&
+    ((lengthDays !== null && lengthDays !== undefined) ||
+      (weekdays !== null && weekdays !== undefined) ||
+      (interval ?? 1) > 1);
   const isCrossDayEvent =
     !!startTime &&
     !!endTime &&
@@ -304,7 +565,12 @@ export const createEvents = ({
       isCrossDayEvent,
     }) || newDate;
   const isAllDayEvent =
-    isAlwaysAvailable || (startTime === DEFAULT_API_START_TIME && endTime === DEFAULT_API_END_TIME);
+    isAlwaysAvailable ||
+    (startTime === DEFAULT_API_START_TIME && endTime === DEFAULT_API_END_TIME) ||
+    (hasScheduleFields &&
+      startTime === DEFAULT_API_START_TIME &&
+      endTime === DEFAULT_API_START_TIME &&
+      getEffectiveLengthDays({ lengthDays, startTime, endTime }) > 0);
 
   const getBgColor = () => {
     if (isAlwaysAvailable) return colors[0];
@@ -342,6 +608,37 @@ export const createEvents = ({
     startTime: removeSecondsFromTime(startTime),
     endTime: removeSecondsFromTime(endTime),
   };
+
+  if (hasScheduleFields) {
+    const { rangeFrom, rangeTo } = getCalendarRange({
+      periodicityType,
+      selectedDate,
+      startDate,
+      endDate,
+      nextYearDateString,
+      currentYear,
+    });
+    const { occurrences } = expandSchedule(
+      {
+        periodicityType,
+        selectedDate,
+        startDate,
+        endDate,
+        startTime,
+        endTime,
+        isAlwaysAvailable,
+        accessBeforeSchedule,
+        weekdays,
+        interval,
+        lengthDays,
+      },
+      rangeFrom,
+      rangeTo,
+    );
+
+    // One continuous window per run of overlapping occurrences, as the schedule prototype draws them.
+    return getEventsFromSpans({ spans: mergeNaiveSpans(occurrences), commonProps });
+  }
 
   if (periodicityType === Periodicity.Once) {
     const nextDay = addDays(eventStart, 1);
