@@ -4621,3 +4621,154 @@ describe('ScheduleHistoryExporter', () => {
     });
   });
 });
+
+// The backend's history export does not send weekdays, interval and lengthDays yet; these cases have them, as it will.
+describe('ScheduleHistoryExporter with weekdays, interval and lengthDays', () => {
+  const exporter = new ScheduleHistoryExporter(mockedOwnerId);
+  const userId = 'user-id';
+
+  const getSchedule = (override: Partial<ScheduleHistoryData>): ScheduleHistoryData => ({
+    appletId: '4a8ccced-51db-44d2-8a76-21a12bfd27ed',
+    appletVersion: '1.1.0',
+    appletName: 'Applet',
+    userId: null,
+    subjectId: null,
+    eventId: 'event-id',
+    eventType: 'activity',
+    eventVersion: '20250303-1',
+    eventVersionCreatedAt: '2025-03-01T00:00:00',
+    eventVersionUpdatedAt: '2025-03-01T00:00:00',
+    eventVersionIsDeleted: false,
+    linkedWithAppletAt: '2025-03-01T00:00:00',
+    eventUpdatedBy: 'some-admin-user-id',
+    activityOrFlowId: 'activity-or-flow-id',
+    activityOrFlowName: 'Activity or Flow',
+    activityOrFlowHidden: false,
+    accessBeforeSchedule: false,
+    oneTimeCompletion: false,
+    periodicity: Periodicity.Daily,
+    startDate: '2025-03-03',
+    startTime: '09:00:00',
+    endDate: '2025-03-31',
+    endTime: '17:00:00',
+    selectedDate: null,
+    weekdays: null,
+    interval: 1,
+    lengthDays: 0,
+    ...override,
+  });
+
+  const getDaysApplied = (schedule: ScheduleHistoryData, from: string, to: string) =>
+    exporter
+      .daysBetweenInterval(from, to)
+      .filter((day) => exporter.findSchedulesForDay(day, userId, [schedule]).length > 0);
+
+  it('applies every interval days from the start date', () => {
+    const schedule = getSchedule({ interval: 3 });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-12')).toEqual([
+      '2025-03-03',
+      '2025-03-06',
+      '2025-03-09',
+      '2025-03-12',
+    ]);
+  });
+
+  it('applies on each weekday of the set, every interval weeks from the week of the start date', () => {
+    // Monday 2025-03-03; Mondays and Thursdays, every second week.
+    const schedule = getSchedule({
+      periodicity: Periodicity.Weekly,
+      selectedDate: '2025-03-03',
+      weekdays: [1, 4],
+      interval: 2,
+    });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-23')).toEqual([
+      '2025-03-03',
+      '2025-03-06',
+      '2025-03-17',
+      '2025-03-20',
+    ]);
+  });
+
+  it('applies a multi-day window on the day it opens', () => {
+    const schedule = getSchedule({
+      periodicity: Periodicity.Once,
+      startDate: null,
+      endDate: null,
+      selectedDate: '2025-03-05',
+      lengthDays: 2,
+    });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-12')).toEqual(['2025-03-05']);
+  });
+
+  it('derives absent weekdays, interval and lengthDays as the expander does', () => {
+    const schedule = getSchedule({
+      periodicity: Periodicity.Weekly,
+      selectedDate: '2025-03-04',
+      weekdays: undefined,
+      interval: undefined,
+      lengthDays: undefined,
+    });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-19')).toEqual([
+      '2025-03-04',
+      '2025-03-11',
+      '2025-03-18',
+    ]);
+  });
+
+  describe('findLatestMobileSchedule', () => {
+    // A window opening on 2025-03-05 at 09:00 and closing two days later, on 2025-03-07 at 17:00.
+    const schedule = getSchedule({
+      periodicity: Periodicity.Once,
+      startDate: null,
+      endDate: null,
+      selectedDate: '2025-03-05',
+      lengthDays: 2,
+    });
+    const getDeviceSchedule = (createdAt: string): DeviceScheduleHistoryData => ({
+      userId,
+      deviceId: 'device-id',
+      eventId: schedule.eventId,
+      eventVersion: schedule.eventVersion,
+      startDate: schedule.startDate,
+      startTime: schedule.startTime,
+      endDate: schedule.endDate,
+      endTime: schedule.endTime,
+      accessBeforeSchedule: schedule.accessBeforeSchedule,
+      createdAt,
+      userTimeZone: 'Etc/UTC',
+    });
+
+    it('uses a schedule downloaded while a multi-day window is still open', () => {
+      const deviceSchedule = getDeviceSchedule('2025-03-07T12:00:00');
+
+      expect(
+        exporter.findLatestMobileSchedule('2025-03-05', userId, schedule, [deviceSchedule]),
+      ).toEqual(deviceSchedule);
+    });
+
+    it('does not use a schedule downloaded after a multi-day window closed', () => {
+      const deviceSchedule = getDeviceSchedule('2025-03-07T18:00:00');
+
+      expect(
+        exporter.findLatestMobileSchedule('2025-03-05', userId, schedule, [deviceSchedule]),
+      ).toBeNull();
+    });
+
+    it('without lengthDays, reads a same-day window as closing that day', () => {
+      const deviceSchedule = getDeviceSchedule('2025-03-07T12:00:00');
+
+      expect(
+        exporter.findLatestMobileSchedule(
+          '2025-03-05',
+          userId,
+          { ...schedule, lengthDays: undefined },
+          [deviceSchedule],
+        ),
+      ).toBeNull();
+    });
+  });
+});

@@ -1,12 +1,18 @@
-import { DateTime, IANAZone, Interval } from 'luxon';
+import { DateTime, IANAZone } from 'luxon';
 import { AxiosResponse } from 'axios';
 
 import {
   DeviceScheduleHistoryData,
   getDeviceScheduleHistory,
   getScheduleHistory,
+  Periodicity,
   ScheduleHistoryData,
 } from 'modules/Dashboard/api';
+import {
+  expandSchedule,
+  getEffectiveLengthDays,
+  parseNaiveDateTime,
+} from 'modules/Dashboard/state/CalendarEvents/CalendarEvents.utils';
 import { apiDashboardSlice } from 'modules/Dashboard/api/apiSlice';
 import { ParticipantWithDataAccess } from 'modules/Dashboard/types';
 import { DataExporter, DataExporterOptions } from 'shared/utils/exportData/exporters/DataExporter';
@@ -44,6 +50,8 @@ export type ScheduleHistoryExportRow = {
   mobile_device_schedule_download_timestamp: string | null;
   mobile_device_schedule_utc_timezone_offset: string | null;
 };
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 type FullAccountParticipant = Omit<ParticipantWithDataAccess, 'id'> & { id: string };
 
@@ -638,6 +646,11 @@ export class ScheduleHistoryExporter extends DataExporter<
     });
   }
 
+  /**
+   * Whether the schedule opens a window on the day (an always-available one: is open during it), by the calendar's
+   * expander, so the export and the calendar read a schedule the same way. A recurring schedule applies only from
+   * the day its version was created.
+   */
   private isSchedulePotentiallyApplicableForDayBasedOnPeriodicity(
     day: string,
     schedule: ScheduleHistoryData,
@@ -645,99 +658,35 @@ export class ScheduleHistoryExporter extends DataExporter<
     const startOfTheDay = DateTime.fromISO(day);
     const creationDay = DateTime.fromISO(schedule.eventVersionCreatedAt).startOf('day');
 
-    switch (schedule.periodicity) {
-      case 'ALWAYS': {
-        return creationDay <= startOfTheDay;
-      }
-      case 'ONCE': {
-        // This schedule applies only on the day it is scheduled for
-        // as long as there isn't a newer version
-        return schedule.selectedDate === day;
-      }
-      case 'DAILY': {
-        // Daily schedules don't have a selected date
-        if (schedule.startDate === null || schedule.endDate === null) {
-          return false;
-        }
-
-        const interval = Interval.fromISO(`${schedule.startDate}/${schedule.endDate}`);
-
-        return (
-          creationDay <= startOfTheDay &&
-          interval.isValid &&
-          // This schedule applies every day, between the indicated start and end dates
-          // Intervals are not inclusive of the end date, so we need to explicitly check if the target date is the
-          // same as the end date
-          (interval.contains(startOfTheDay) || interval.end.hasSame(startOfTheDay, 'day'))
-        );
-      }
-      case 'WEEKLY': {
-        if (
-          schedule.startDate === null ||
-          schedule.endDate === null ||
-          schedule.selectedDate === null
-        ) {
-          return false;
-        }
-
-        const interval = Interval.fromISO(`${schedule.startDate}/${schedule.endDate}`);
-
-        const isDateInInterval =
-          interval.isValid &&
-          (interval.contains(startOfTheDay) || interval.end.hasSame(startOfTheDay, 'day'));
-        const isCorrectDayOfWeek =
-          startOfTheDay.weekday === DateTime.fromISO(schedule.selectedDate).weekday;
-
-        // This schedule applies every week on the selected date, between the indicated start and end dates
-        // Check if the date in question falls inside a weekly recurrence of the selected date
-        return creationDay <= startOfTheDay && isDateInInterval && isCorrectDayOfWeek;
-      }
-      case 'WEEKDAYS': {
-        if (schedule.startDate === null || schedule.endDate === null) {
-          return false;
-        }
-
-        const interval = Interval.fromISO(`${schedule.startDate}/${schedule.endDate}`);
-
-        const isDateInInterval =
-          interval.isValid &&
-          (interval.contains(startOfTheDay) || interval.end.hasSame(startOfTheDay, 'day'));
-
-        // Using !date.isWeekend here is not sufficient because some locales consider Sunday a weekday
-        const isDateWeekday = startOfTheDay.weekday !== 6 && startOfTheDay.weekday !== 7;
-
-        // This schedule applies every weekday between the indicated start and end dates (inclusive)
-        return creationDay <= startOfTheDay && isDateInInterval && isDateWeekday;
-      }
-      case 'MONTHLY': {
-        if (
-          schedule.startDate === null ||
-          schedule.endDate === null ||
-          schedule.selectedDate === null
-        ) {
-          return false;
-        }
-
-        const interval = Interval.fromISO(`${schedule.startDate}/${schedule.endDate}`);
-
-        const isDateInInterval =
-          interval.isValid &&
-          (interval.contains(startOfTheDay) || interval.end.hasSame(startOfTheDay, 'day'));
-
-        const selectedDate = DateTime.fromISO(schedule.selectedDate);
-
-        // Check if the date in question falls inside a monthly recurrence of the selected date
-        // Handling edge cases where the selected date is greater than the last day of the month
-        const isCorrectDayOfMonth =
-          selectedDate.day === startOfTheDay.day ||
-          (startOfTheDay.day === startOfTheDay.daysInMonth && selectedDate.day > startOfTheDay.day);
-
-        // This schedule applies every month on the selected date, between the indicated start and end dates
-        return creationDay <= startOfTheDay && isDateInInterval && isCorrectDayOfMonth;
-      }
+    if (schedule.periodicity !== Periodicity.Once && creationDay > startOfTheDay) {
+      return false;
     }
 
-    return false;
+    const dayStart = parseNaiveDateTime(day);
+    const dayEnd = dayStart + DAY_IN_MS;
+    const { occurrences, windows } = expandSchedule(
+      {
+        periodicityType: schedule.periodicity,
+        selectedDate: schedule.selectedDate,
+        startDate: schedule.startDate,
+        endDate: schedule.endDate,
+        startTime: schedule.startTime,
+        endTime: schedule.endTime,
+        isAlwaysAvailable: schedule.periodicity === Periodicity.Always,
+        accessBeforeSchedule: schedule.accessBeforeSchedule,
+        weekdays: schedule.weekdays,
+        interval: schedule.interval,
+        lengthDays: schedule.lengthDays,
+      },
+      dayStart,
+      dayEnd,
+    );
+
+    if (schedule.periodicity === Periodicity.Always) {
+      return windows.length > 0;
+    }
+
+    return occurrences.some(({ start }) => start >= dayStart && start < dayEnd);
   }
 
   /**
@@ -769,11 +718,16 @@ export class ScheduleHistoryExporter extends DataExporter<
         zone: userTimeZone,
       });
 
-      const extendsPastDay =
-        DateTime.fromISO(schedule.endTime) < DateTime.fromISO(schedule.startTime);
+      // The window that opens on this day closes lengthDays days later. Without lengthDays (older backends) it is
+      // derived from the device schedule's times: 1 when it ends before it starts, else 0.
+      const lengthDays = getEffectiveLengthDays({
+        lengthDays: scheduleHistoryEvent.lengthDays,
+        startTime: schedule.startTime,
+        endTime: schedule.endTime,
+      });
 
-      if (extendsPastDay) {
-        localEndTimeOnDay = localEndTimeOnDay.plus({ days: 1 });
+      if (lengthDays > 0) {
+        localEndTimeOnDay = localEndTimeOnDay.plus({ days: lengthDays });
       }
 
       const [deviceDatePart, deviceNumberPart] = schedule.eventVersion.split('-');

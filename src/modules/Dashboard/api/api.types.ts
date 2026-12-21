@@ -647,6 +647,13 @@ export type ScheduleHistoryData = {
   endDate: string | null;
   endTime: string;
   selectedDate: string | null;
+  /**
+   * Not sent by the backend's history export yet. When absent or null they are derived from the fields above, as
+   * for any schedule from an older backend (see expandSchedule).
+   */
+  weekdays?: number[] | null;
+  interval?: number | null;
+  lengthDays?: number | null;
 };
 
 export type DeviceScheduleHistoryData = {
