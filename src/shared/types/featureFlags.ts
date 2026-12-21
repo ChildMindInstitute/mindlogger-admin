@@ -26,4 +26,6 @@ export type FeatureFlags = Partial<{
   enableMfa: boolean;
   enableAdminAnnouncementBanner: boolean;
   enableAuditLogs: boolean;
+  // M2-11276: the Iteration 3/4 schedule form and the schedule CSV's weekdays, interval and lengthDays columns
+  enableScheduleModel: boolean;
 }>;
