@@ -83,7 +83,8 @@ export const NotificationsTab = ({ 'data-testid': dataTestid }: NotificationsTab
           {t('notificationsHelperText')}
         </StyledLabelLarge>
       )}
-      {featureFlags.enableReminders && (
+      {/* Flag off: existing reminders stay editable, but none can be added */}
+      {(featureFlags.enableReminders || reminder) && (
         <StyledRow>
           <StyledRowHeader>
             <Svg id="clock" width="20" height="20" />
