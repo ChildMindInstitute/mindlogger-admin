@@ -133,4 +133,20 @@ describe('NotificationsTab component', () => {
     expect(screen.queryByText('Send Reminder')).not.toBeInTheDocument();
     expect(screen.queryByTestId(`${dataTestid}-add-reminder`)).not.toBeInTheDocument();
   });
+
+  test('keeps an existing reminder editable when enableReminders is off', async () => {
+    mockUseFeatureFlags.mockReturnValue({ featureFlags: { enableReminders: false } });
+    renderWithProviders(
+      <FormWrapper
+        defaultValues={{ reminder: { activityIncomplete: 0, reminderTime: '08:00' } }}
+      />,
+    );
+
+    expect(screen.getByTestId(`${dataTestid}-reminder`)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId(`${dataTestid}-reminder-remove`));
+
+    expect(screen.queryByTestId(`${dataTestid}-reminder`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`${dataTestid}-add-reminder`)).not.toBeInTheDocument();
+  });
 });
