@@ -106,15 +106,19 @@ export const useParticipantDropdown = ({
       // needs to re-run, resulting in a very jarring modal refresh with form state completely lost.
       // At some point TakeNowModal should be defined separately from useTakeNow to gracefully
       // accommodate possible re-renders.
+      // Always refetch so a repeated search picks up changes like an accepted invite
       const request = dispatch(
-        apiDashboardSlice.endpoints.getWorkspaceRespondents.initiate({
-          params: {
-            ownerId,
-            appletId,
-            search: query,
-            limit: DEFAULT_ROWS_PER_PAGE,
+        apiDashboardSlice.endpoints.getWorkspaceRespondents.initiate(
+          {
+            params: {
+              ownerId,
+              appletId,
+              search: query,
+              limit: DEFAULT_ROWS_PER_PAGE,
+            },
           },
-        }),
+          { forceRefetch: true },
+        ),
       );
       const response = await request;
       // Unsubscribe so tag invalidations elsewhere don't refetch old searches
