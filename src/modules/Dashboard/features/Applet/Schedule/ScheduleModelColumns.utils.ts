@@ -1,7 +1,7 @@
-// The schedule CSV's weekdays, interval and lengthDays columns (M2-11276). Export writes them when an event in the
-// schedule needs them (needsScheduleModelColumns), so an export of schedules the original columns can describe is
-// unchanged. Import reads them whenever a file has them, and a file without them imports exactly as before (the backend
-// derives the three from the original columns).
+// The schedule CSV's weekdays, interval and lengthDays columns (M2-11276). Export writes them with enableScheduleModel,
+// and without it when an event in the schedule needs them (needsScheduleModelColumns), so with the flag off an export of
+// schedules the original columns can describe is unchanged. Import reads them whenever a file has them, and a file
+// without them imports exactly as before (the backend derives the three from the original columns).
 //
 // Formats:
 // - date (of a Weekly row): with weekdays, the start date, and selectedDate is the first of the weekdays from it on.

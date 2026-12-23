@@ -6,6 +6,7 @@ import { applets, calendarEvents } from 'modules/Dashboard/state';
 import { Periodicity } from 'modules/Dashboard/api';
 import { getTableCell } from 'shared/utils';
 import { useAppDispatch } from 'redux/store';
+import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 import {
   createEvents,
   removeSecondsFromTime,
@@ -34,7 +35,8 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
   const scheduledEvents: LegendEvent[] = [];
   const deactivatedEvents: LegendEvent[] = [];
   let eventsData: EventsData | undefined;
-  let hasScheduleModelColumns = false;
+  // M2-11276: with the flag on, the CSV export always has the weekdays, interval and lengthDays columns.
+  let hasScheduleModelColumns = !!useFeatureFlags()?.featureFlags?.enableScheduleModel;
   // Each CSV row's date when the file has weekdays, interval and lengthDays.
   const scheduleModelDates: string[] = [];
 

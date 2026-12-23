@@ -4,12 +4,18 @@
 import { renderWithProviders } from 'shared/utils/renderWithProviders';
 import { Periodicity } from 'modules/Dashboard/api';
 
+import { getScheduleTemplateExampleRows } from '../Legend/Legend.const';
 import {
   getScheduleModelExportCells,
   getScheduleModelImportFields,
   parseWeekdaysCell,
 } from '../ScheduleModelColumns.utils';
-import { getUploadedScheduleErrors, prepareImportPayload } from './ImportSchedulePopup.utils';
+import {
+  getFieldsToCheck,
+  getScheduleModelColumnsErrors,
+  getUploadedScheduleErrors,
+  prepareImportPayload,
+} from './ImportSchedulePopup.utils';
 
 const currentSchedule = [
   {
@@ -178,6 +184,22 @@ describe('a file with the new columns', () => {
       'Length Days. Valid data format: a whole number from 0 to 30 (0 only when Activity End Time is after Activity Start Time) for Scheduled activity, - for Always available activity.',
     ]);
   });
+
+  test('the unknown-columns error lists the new columns with the flag on', () => {
+    const rows = [row({ weekday: 'Mon' })];
+    const text = (isScheduleModel) =>
+      renderWithProviders(
+        <>
+          {getUploadedScheduleErrors(currentSchedule, rows, isScheduleModel).invalidColumns.data}
+        </>,
+      ).container.textContent;
+    expect(text(false)).toBe(
+      'Unknown columns: weekday. Valid columns: activityName, date, startTime, endTime, notificationTime, frequency, oneTimeCompletion.',
+    );
+    expect(text(true)).toBe(
+      'Unknown columns: weekday. Valid columns: activityName, date, startTime, endTime, notificationTime, frequency, oneTimeCompletion, weekdays, interval, lengthDays.',
+    );
+  });
 });
 
 test('the unknown-columns error lists the new columns when the file has one of them', () => {
@@ -239,5 +261,21 @@ describe('export and import agree', () => {
       lengthDays: 2,
     });
     expect(parseWeekdaysCell('Sunday;7;sun')).toEqual([7]);
+  });
+
+  test('the template’s example rows show the new columns with the flag on, in valid formats', () => {
+    expect(getScheduleTemplateExampleRows().every((example) => !('weekdays' in example))).toBe(
+      true,
+    );
+    const examples = getScheduleTemplateExampleRows(true);
+    expect(
+      examples.map(({ weekdays, interval, lengthDays }) => [weekdays, interval, lengthDays]),
+    ).toEqual([
+      ['-', '1', '0'],
+      ['Mon;Thu', '2', '1'],
+      ['-', '-', '-'],
+    ]);
+    expect(getScheduleModelColumnsErrors(examples).hasInvalidData).toBe(false);
+    expect(getFieldsToCheck(examples, true).hasInvalidData).toBe(false);
   });
 });
