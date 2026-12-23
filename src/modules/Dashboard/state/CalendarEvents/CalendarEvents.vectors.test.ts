@@ -213,10 +213,10 @@ const getExpectedAlwaysWindow = (vectorCase: VectorCase) => {
 };
 
 describe('schedule vectors', () => {
-  test('the fixture is the version this test reads, with all 26 cases', () => {
+  test('the fixture is the version this test reads, with all 27 cases', () => {
     expect(vectors.version).toBe(1);
     expect(vectors.weekStart).toBe('monday');
-    expect(cases).toHaveLength(26);
+    expect(cases).toHaveLength(27);
   });
 
   describe('expandSchedule', () => {

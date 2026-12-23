@@ -275,7 +275,8 @@ export const getEventsArrayFromDates = ({
  *   `interval`-th Monday-start week counted from the week holding startDate. MONTHLY opens on selectedDate's day of
  *   the month, clamped to the month's last day. ONCE opens on selectedDate.
  * - A window must open inside the period (00:00 on startDate to the end of endDate) and is cut at its end.
- * - With access before the start, a window can be started from 00:00 of the day it opens.
+ * - With access before the start, a window can be started from 00:00 of the day it opens, and an always-available event
+ *   with a start date opens at 00:00 of it instead of at startTime.
  * - Windows that overlap merge; windows that only touch stay apart.
  * Missing weekdays, interval and lengthDays (older backends) are derived from the old fields, as the backend does.
  * All arithmetic is on naive local date-times, so the result never depends on the time zone.
@@ -397,7 +398,8 @@ export const expandSchedule = (
   const periodEnd = endDay === null ? null : (endDay + 1) * DAY_MS;
 
   if (isAlwaysAvailable || periodicityType === Periodicity.Always) {
-    const opens = periodStart === null ? null : periodStart + timeFrom;
+    const opensAt = rule.accessBeforeSchedule ? 0 : timeFrom;
+    const opens = periodStart === null ? null : periodStart + opensAt;
     const overlaps =
       (periodEnd === null || periodEnd > rangeFrom) && (opens === null || opens < rangeTo);
 
