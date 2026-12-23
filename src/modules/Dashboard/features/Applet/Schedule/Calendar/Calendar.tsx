@@ -87,10 +87,15 @@ export const Calendar = () => {
 
   useEffect(() => {
     if (eventsToShow) {
+      // Month and year views show an overnight window on the day it opens only; a window longer than 24 hours is
+      // shown on every day it covers.
+      const isShownInDayCells = (event: CalendarEvent) =>
+        !event.eventSpanBefore || !!event.isMultiDay;
+
       if (activeView === CalendarViews.Month) {
         const eventsWithOffRangeWithoutCrossDay = eventsToShow.reduce(
           (acc: CalendarEvent[], event) => {
-            if (!event.eventSpanBefore) {
+            if (isShownInDayCells(event)) {
               acc.push({
                 ...event,
                 isOffRange: event.start.getMonth() !== date.getMonth(),
@@ -104,7 +109,7 @@ export const Calendar = () => {
 
         setEvents(eventsWithOffRangeWithoutCrossDay);
       } else if (activeView === CalendarViews.Year) {
-        const eventsWithoutCrossDay = eventsToShow.filter((event) => !event.eventSpanBefore);
+        const eventsWithoutCrossDay = eventsToShow.filter(isShownInDayCells);
 
         setEvents(eventsWithoutCrossDay);
       } else {

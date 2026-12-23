@@ -4,11 +4,19 @@ import { Box } from '@mui/material';
 
 import { SingleApplet } from 'shared/state';
 import { NotificationType, Periodicity, TimerType } from 'modules/Dashboard/api';
+import { getFirstWeeklyDate } from 'modules/Dashboard/state/CalendarEvents/CalendarEvents.utils';
 import { DateFormats, DEFAULT_API_START_TIME, DEFAULT_API_END_TIME } from 'shared/consts';
 
 import { convertDateToYearMonthDay } from '../Schedule.utils';
 import { ScheduleExportCsv } from '../Schedule.types';
 import { defaultExportHeader } from '../Legend/Legend.const';
+import {
+  getScheduleModelCellErrors,
+  getScheduleModelImportFields,
+  getUploadedCoversWholeDay,
+  SCHEDULE_MODEL_COLUMNS,
+  ScheduleModelCells,
+} from '../ScheduleModelColumns.utils';
 import {
   addSecondsToHourMinutes,
   getBetweenStartEndNextDaySingleComparison,
@@ -24,7 +32,12 @@ import {
   ONE_TIME_COMPLETION_VALUES,
   commonErrorBoxProps,
 } from './ImportSchedule.const';
-import { CheckFields, ImportScheduleErrors, UploadedEvent } from './ImportSchedulePopup.types';
+import {
+  CheckFields,
+  ImportScheduleErrors,
+  ScheduleModelCheckFields,
+  UploadedEvent,
+} from './ImportSchedulePopup.types';
 
 export const getInvalidActivitiesError = (activityNames: string[], appletName: string) =>
   activityNames.length === 1 ? (
@@ -66,7 +79,7 @@ export const getDuplicateAlwaysAvailableError = (activityNames: string[]) => (
   </Box>
 );
 
-export const getInvalidColumnsError = (columns: string[]) => (
+export const getInvalidColumnsError = (columns: string[], validColumns = defaultExportHeader) => (
   <Box {...commonErrorBoxProps}>
     <Trans i18nKey="importScheduleErrors.invalidColumns">
       Unknown columns:
@@ -75,7 +88,7 @@ export const getInvalidColumnsError = (columns: string[]) => (
       </strong>
       . Valid columns:
       <strong>
-        <>{{ validColumns: defaultExportHeader.join(', ') }}</>
+        <>{{ validColumns: validColumns.join(', ') }}</>
       </strong>
       .
     </Trans>
@@ -182,6 +195,14 @@ export const getInvalidError = (type: ImportScheduleErrors) => {
           </Trans>
         </Box>
       );
+    case ImportScheduleErrors.Weekdays:
+    case ImportScheduleErrors.Interval:
+    case ImportScheduleErrors.LengthDays:
+      return (
+        <Box {...commonErrorBoxProps}>
+          <Trans i18nKey={`importScheduleErrors.${type}`} components={{ 2: <strong /> }} />
+        </Box>
+      );
     default:
       return null;
   }
@@ -229,12 +250,30 @@ export const getFieldsToCheck = (data: ScheduleExportCsv, isUploadedSchedule: bo
   data.reduce(
     (
       acc: CheckFields,
-      { activityName, frequency, startTime, endTime, notificationTime, date, oneTimeCompletion },
+      {
+        activityName,
+        frequency,
+        startTime,
+        endTime,
+        notificationTime,
+        date,
+        oneTimeCompletion,
+        ...row
+      },
     ) => {
       acc.activityNames.push(activityName);
 
       if (isUploadedSchedule) {
         const isAlwaysFrequency = frequency === ALWAYS_FREQUENCY;
+        // A lengthDays cell of a whole day or more: equal times are a 24-hour window,
+        // and any notification time is inside one. Without the cell, false: the checks are as before.
+        const coversWholeDay =
+          !isAlwaysFrequency &&
+          getUploadedCoversWholeDay(
+            row as ScheduleModelCells,
+            getUploadedTime(startTime),
+            getUploadedTime(endTime),
+          );
         const uploadedOneTimeCompletion = getUploadedOneTimeCompletion(oneTimeCompletion);
         if (
           (isAlwaysFrequency && startTime !== EMPTY_TIME) ||
@@ -272,13 +311,14 @@ export const getFieldsToCheck = (data: ScheduleExportCsv, isUploadedSchedule: bo
           acc.hasInvalidData = true;
         }
 
-        if (!isAlwaysFrequency && startTime === endTime) {
+        if (!isAlwaysFrequency && startTime === endTime && !coversWholeDay) {
           acc.invalidStartEndTime.data = getInvalidError(ImportScheduleErrors.StartEndTime);
           acc.hasInvalidData = true;
         }
 
         if (
           !isAlwaysFrequency &&
+          !coversWholeDay &&
           !hasNoNotificationTime(notificationTime) &&
           startTime !== endTime &&
           !getUploadedNotificationTimes(notificationTime).every((time) =>
@@ -332,6 +372,43 @@ export const removeExampleRows = (data: Record<string, string | number>[]) =>
         .startsWith(EXAMPLE_ROW_PREFIX),
   );
 
+/** The weekdays, interval and lengthDays cells' errors (see ScheduleModelColumns.utils.ts for the formats). */
+export const getScheduleModelColumnsErrors = (uploadedSchedule: ScheduleExportCsv) =>
+  uploadedSchedule.reduce(
+    (acc: ScheduleModelCheckFields, { frequency, startTime, endTime, ...cells }) => {
+      const errors = getScheduleModelCellErrors({
+        frequency: String(frequency ?? ''),
+        startTime: getUploadedTime(startTime ?? ''),
+        endTime: getUploadedTime(endTime ?? ''),
+        cells: cells as ScheduleModelCells,
+      });
+      if (errors.weekdays)
+        acc.invalidWeekdays.data = getInvalidError(ImportScheduleErrors.Weekdays);
+      if (errors.interval)
+        acc.invalidInterval.data = getInvalidError(ImportScheduleErrors.Interval);
+      if (errors.lengthDays) {
+        acc.invalidLengthDays.data = getInvalidError(ImportScheduleErrors.LengthDays);
+      }
+      acc.hasInvalidData ||= errors.weekdays || errors.interval || errors.lengthDays;
+
+      return acc;
+    },
+    {
+      invalidWeekdays: { data: null, id: 'invalid-weekdays' },
+      invalidInterval: { data: null, id: 'invalid-interval' },
+      invalidLengthDays: { data: null, id: 'invalid-length-days' },
+      hasInvalidData: false,
+    },
+  );
+
+const isScheduleModelColumn = (column: string) =>
+  (SCHEDULE_MODEL_COLUMNS as readonly string[]).includes(column);
+
+/**
+ * The uploaded file's errors. weekdays, interval and lengthDays are known columns; their checks and errors, and their
+ * names among the valid columns, are added only when the file has them, so a file without them is checked exactly as
+ * before.
+ */
 export const getUploadedScheduleErrors = (
   currentSchedule: ScheduleExportCsv,
   uploadedSchedule?: Record<string, string | number>[],
@@ -348,9 +425,15 @@ export const getUploadedScheduleErrors = (
   const notExistentActivities = [...importedActivities].filter(
     (item) => !availableActivities.has(item),
   );
-  const unknownColumns = [...new Set(uploadedSchedule.flatMap((row) => Object.keys(row)))].filter(
-    (column) => !defaultExportHeader.includes(column),
+  const columns = [...new Set(uploadedSchedule.flatMap((row) => Object.keys(row)))];
+  const unknownColumns = columns.filter(
+    (column) => !defaultExportHeader.includes(column) && !isScheduleModelColumn(column),
   );
+  const hasScheduleModelColumns = columns.some(isScheduleModelColumn);
+  const { hasInvalidData: hasInvalidScheduleModelData, ...scheduleModelErrors } =
+    hasScheduleModelColumns
+      ? getScheduleModelColumnsErrors(uploadedSchedule as ScheduleExportCsv)
+      : { hasInvalidData: false };
   // An Always available activity can only have one row
   const duplicateAlwaysAvailableActivities = [
     ...new Set(
@@ -363,11 +446,19 @@ export const getUploadedScheduleErrors = (
 
   return {
     invalidColumns: {
-      data: unknownColumns.length ? getInvalidColumnsError(unknownColumns) : null,
+      data: unknownColumns.length
+        ? getInvalidColumnsError(
+            unknownColumns,
+            hasScheduleModelColumns
+              ? [...defaultExportHeader, ...SCHEDULE_MODEL_COLUMNS]
+              : defaultExportHeader,
+          )
+        : null,
       id: 'invalid-columns',
     },
     ...props,
-    hasInvalidData: props.hasInvalidData || !!unknownColumns.length,
+    ...scheduleModelErrors,
+    hasInvalidData: props.hasInvalidData || hasInvalidScheduleModelData || !!unknownColumns.length,
     notExistentActivities,
     duplicateAlwaysAvailableActivities,
   };
@@ -390,6 +481,7 @@ export const prepareImportPayload = (
       frequency,
       activityName,
       oneTimeCompletion,
+      ...cells
     } = uploadedEvent;
     const periodicityType = frequency.toUpperCase() as Periodicity;
     const activity = appletData?.activities?.find((activity) => activity.name === activityName);
@@ -397,6 +489,20 @@ export const prepareImportPayload = (
     const activityId = activity?.id;
     const flowId = flow?.id;
     const uploadedDate = getUploadedDate(date);
+    // The weekdays, interval and lengthDays cells, when the file has them; none for an older file.
+    const { periodicity: scheduleModelPeriodicity, ...scheduleModelFields } =
+      getScheduleModelImportFields(cells as ScheduleModelCells);
+    // With a weekdays cell a Weekly row's date is its start date, and selectedDate the first day it opens.
+    const firstWeeklyDate =
+      periodicityType === Periodicity.Weekly &&
+      scheduleModelPeriodicity.weekdays &&
+      uploadedDate instanceof Date
+        ? getFirstWeeklyDate(
+            convertDateToYearMonthDay(uploadedDate),
+            scheduleModelPeriodicity.weekdays,
+            scheduleModelPeriodicity.interval,
+          )
+        : null;
 
     return {
       startTime:
@@ -432,7 +538,10 @@ export const prepareImportPayload = (
               ? undefined
               : convertDateToYearMonthDay(getEndOfYearDate(uploadedDate)),
         }),
+        ...scheduleModelPeriodicity,
+        ...(firstWeeklyDate && { selectedDate: firstWeeklyDate }),
       },
+      ...scheduleModelFields,
       activityId,
       flowId,
       notification: hasNoNotificationTime(notificationTime)

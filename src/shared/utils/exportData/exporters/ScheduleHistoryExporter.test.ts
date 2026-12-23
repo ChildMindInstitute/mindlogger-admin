@@ -4621,3 +4621,246 @@ describe('ScheduleHistoryExporter', () => {
     });
   });
 });
+
+// The backend's history export does not send weekdays, interval and lengthDays yet; these cases have them, as it will.
+describe('ScheduleHistoryExporter with weekdays, interval and lengthDays', () => {
+  const exporter = new ScheduleHistoryExporter(mockedOwnerId);
+  const userId = 'user-id';
+
+  const getSchedule = (override: Partial<ScheduleHistoryData>): ScheduleHistoryData => ({
+    appletId: '4a8ccced-51db-44d2-8a76-21a12bfd27ed',
+    appletVersion: '1.1.0',
+    appletName: 'Applet',
+    userId: null,
+    subjectId: null,
+    eventId: 'event-id',
+    eventType: 'activity',
+    eventVersion: '20250303-1',
+    eventVersionCreatedAt: '2025-03-01T00:00:00',
+    eventVersionUpdatedAt: '2025-03-01T00:00:00',
+    eventVersionIsDeleted: false,
+    linkedWithAppletAt: '2025-03-01T00:00:00',
+    eventUpdatedBy: 'some-admin-user-id',
+    activityOrFlowId: 'activity-or-flow-id',
+    activityOrFlowName: 'Activity or Flow',
+    activityOrFlowHidden: false,
+    accessBeforeSchedule: false,
+    oneTimeCompletion: false,
+    periodicity: Periodicity.Daily,
+    startDate: '2025-03-03',
+    startTime: '09:00:00',
+    endDate: '2025-03-31',
+    endTime: '17:00:00',
+    selectedDate: null,
+    weekdays: null,
+    interval: 1,
+    lengthDays: 0,
+    ...override,
+  });
+
+  const getDaysApplied = (schedule: ScheduleHistoryData, from: string, to: string) =>
+    exporter
+      .daysBetweenInterval(from, to)
+      .filter((day) => exporter.findSchedulesForDay(day, userId, [schedule]).length > 0);
+
+  it('applies every interval days from the start date', () => {
+    const schedule = getSchedule({ interval: 3 });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-12')).toEqual([
+      '2025-03-03',
+      '2025-03-06',
+      '2025-03-09',
+      '2025-03-12',
+    ]);
+  });
+
+  it('applies on each weekday of the set, every interval weeks from the week of the start date', () => {
+    // Monday 2025-03-03; Mondays and Thursdays, every second week.
+    const schedule = getSchedule({
+      periodicity: Periodicity.Weekly,
+      selectedDate: '2025-03-03',
+      weekdays: [1, 4],
+      interval: 2,
+    });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-23')).toEqual([
+      '2025-03-03',
+      '2025-03-06',
+      '2025-03-17',
+      '2025-03-20',
+    ]);
+  });
+
+  it('applies a multi-day window on the day it opens', () => {
+    const schedule = getSchedule({
+      periodicity: Periodicity.Once,
+      startDate: null,
+      endDate: null,
+      selectedDate: '2025-03-05',
+      lengthDays: 2,
+    });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-12')).toEqual(['2025-03-05']);
+  });
+
+  it('applies each of several overlapping windows on the day it opens', () => {
+    // The calendar draws these as one window, but a completion counts against each: a window is the instant it opens.
+    const schedule = getSchedule({ endDate: '2025-03-06', endTime: '09:00:00', lengthDays: 2 });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-12')).toEqual([
+      '2025-03-03',
+      '2025-03-04',
+      '2025-03-05',
+      '2025-03-06',
+    ]);
+  });
+
+  it('derives absent weekdays, interval and lengthDays as the expander does', () => {
+    const schedule = getSchedule({
+      periodicity: Periodicity.Weekly,
+      selectedDate: '2025-03-04',
+      weekdays: undefined,
+      interval: undefined,
+      lengthDays: undefined,
+    });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-19')).toEqual([
+      '2025-03-04',
+      '2025-03-11',
+      '2025-03-18',
+    ]);
+  });
+
+  // Where the export differs for schedules made before the three fields. Each follows what the apps open. The same
+  // schedules are checked without the fields (an older backend) and with the values the backend's backfill gives them.
+  describe.each`
+    source              | getFields
+    ${'without fields'} | ${() => ({ weekdays: undefined, interval: undefined, lengthDays: undefined })}
+    ${'backfilled'}     | ${(fields: Partial<ScheduleHistoryData>) => ({ weekdays: null, interval: 1, lengthDays: 0, ...fields })}
+  `('changes for existing schedules, $source', ({ getFields }) => {
+    it.each`
+      periodicity             | selectedDate    | weekdays           | days
+      ${Periodicity.Daily}    | ${null}         | ${null}            | ${['2025-04-03', '2025-04-04', '2025-04-05', '2025-04-06', '2025-04-07']}
+      ${Periodicity.Weekdays} | ${null}         | ${[1, 2, 3, 4, 5]} | ${['2025-04-03', '2025-04-04', '2025-04-07']}
+      ${Periodicity.Weekly}   | ${'2025-03-06'} | ${[4]}             | ${['2025-04-03']}
+      ${Periodicity.Monthly}  | ${'2025-03-05'} | ${null}            | ${['2025-04-05']}
+    `(
+      '$periodicity without an end date applies on every day it opens (it used to be left out)',
+      ({ periodicity, selectedDate, weekdays, days }) => {
+        const schedule = getSchedule({
+          periodicity,
+          selectedDate,
+          endDate: null,
+          ...getFields({ weekdays }),
+        });
+        expect(getDaysApplied(schedule, '2025-04-03', '2025-04-07')).toEqual(days);
+      },
+    );
+
+    it('always available applies only from its start date to its end date', () => {
+      const schedule = getSchedule({
+        periodicity: Periodicity.Always,
+        startDate: '2025-03-04',
+        endDate: '2025-03-05',
+        ...getFields({ lengthDays: null }),
+      });
+      expect(getDaysApplied(schedule, '2025-03-01', '2025-03-10')).toEqual([
+        '2025-03-04',
+        '2025-03-05',
+      ]);
+    });
+
+    it('equal start and end times never apply', () => {
+      const schedule = getSchedule({ endTime: '09:00:00', ...getFields({}) });
+      expect(getDaysApplied(schedule, '2025-03-01', '2025-03-10')).toEqual([]);
+    });
+
+    it('a one-time schedule applies on its date only inside its own start and end dates', () => {
+      const getDays = (selectedDate: string) =>
+        getDaysApplied(
+          getSchedule({ periodicity: Periodicity.Once, selectedDate, ...getFields({}) }),
+          '2025-03-01',
+          '2025-03-10',
+        );
+      expect(getDays('2025-03-05')).toEqual(['2025-03-05']);
+      expect(getDays('2025-03-02')).toEqual([]);
+    });
+  });
+
+  describe('findLatestMobileSchedule', () => {
+    // A window opening on 2025-03-05 at 09:00 and closing two days later, on 2025-03-07 at 17:00.
+    const schedule = getSchedule({
+      periodicity: Periodicity.Once,
+      startDate: null,
+      endDate: null,
+      selectedDate: '2025-03-05',
+      lengthDays: 2,
+    });
+    const getDeviceSchedule = (createdAt: string): DeviceScheduleHistoryData => ({
+      userId,
+      deviceId: 'device-id',
+      eventId: schedule.eventId,
+      eventVersion: schedule.eventVersion,
+      startDate: schedule.startDate,
+      startTime: schedule.startTime,
+      endDate: schedule.endDate,
+      endTime: schedule.endTime,
+      accessBeforeSchedule: schedule.accessBeforeSchedule,
+      createdAt,
+      userTimeZone: 'Etc/UTC',
+    });
+
+    it('uses a schedule downloaded while a multi-day window is still open', () => {
+      const deviceSchedule = getDeviceSchedule('2025-03-07T12:00:00');
+
+      expect(
+        exporter.findLatestMobileSchedule('2025-03-05', userId, schedule, [deviceSchedule]),
+      ).toEqual(deviceSchedule);
+    });
+
+    it('does not use a schedule downloaded after a multi-day window closed', () => {
+      const deviceSchedule = getDeviceSchedule('2025-03-07T18:00:00');
+
+      expect(
+        exporter.findLatestMobileSchedule('2025-03-05', userId, schedule, [deviceSchedule]),
+      ).toBeNull();
+    });
+
+    it.each`
+      day             | createdAt                | isUsed   | description
+      ${'2025-03-04'} | ${'2025-03-05T03:00:00'} | ${true}  | ${'a night inside the period runs to its end time'}
+      ${'2025-03-05'} | ${'2025-03-05T23:00:00'} | ${true}  | ${'the last night is open until midnight'}
+      ${'2025-03-05'} | ${'2025-03-06T03:00:00'} | ${false} | ${'the last night is cut at the end of the end date'}
+    `('$description', ({ day, createdAt, isUsed }) => {
+      const nightly = getSchedule({
+        startDate: '2025-03-03',
+        endDate: '2025-03-05',
+        startTime: '22:00:00',
+        endTime: '06:00:00',
+        lengthDays: 1,
+      });
+      const deviceSchedule = {
+        ...getDeviceSchedule(createdAt),
+        startTime: '22:00:00',
+        endTime: '06:00:00',
+      };
+
+      expect(
+        exporter.findLatestMobileSchedule(day, userId, nightly, [deviceSchedule]) !== null,
+      ).toBe(isUsed);
+    });
+
+    it('without lengthDays, reads a same-day window as closing that day', () => {
+      const deviceSchedule = getDeviceSchedule('2025-03-07T12:00:00');
+
+      expect(
+        exporter.findLatestMobileSchedule(
+          '2025-03-05',
+          userId,
+          { ...schedule, lengthDays: undefined },
+          [deviceSchedule],
+        ),
+      ).toBeNull();
+    });
+  });
+});

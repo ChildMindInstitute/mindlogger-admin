@@ -260,7 +260,13 @@ type CreateEvent = {
     startDate?: string;
     endDate?: string;
     selectedDate?: string;
+    /** ISO weekdays (1 = Monday ... 7 = Sunday) a WEEKLY event opens on; [1, 2, 3, 4, 5] for WEEKDAYS. */
+    weekdays?: number[] | null;
+    /** Every N days (DAILY) or weeks (WEEKLY), counted from startDate. Defaults to 1. */
+    interval?: number;
   };
+  /** The window closes lengthDays days after the day it opens, at endTime (0 to 30). Not used for ALWAYS. */
+  lengthDays?: number | null;
   respondentId?: string;
   activityId?: string;
   flowId?: string;
@@ -641,6 +647,13 @@ export type ScheduleHistoryData = {
   endDate: string | null;
   endTime: string;
   selectedDate: string | null;
+  /**
+   * Not sent by the backend's history export yet. When absent or null they are derived from the fields above, as
+   * for any schedule from an older backend (see expandSchedule).
+   */
+  weekdays?: number[] | null;
+  interval?: number | null;
+  lengthDays?: number | null;
 };
 
 export type DeviceScheduleHistoryData = {

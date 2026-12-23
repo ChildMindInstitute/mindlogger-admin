@@ -166,6 +166,8 @@ export const getBorderRadius = (
   eventSpanAfter: boolean,
   eventSpanBefore: boolean,
 ) => {
+  // A middle day of a multi-day window continues on both sides.
+  if (isScheduledEvent && eventSpanAfter && eventSpanBefore) return '0';
   if (isScheduledEvent && eventSpanAfter) {
     return `${variables.borderRadius.md} ${variables.borderRadius.md} 0 0`;
   }

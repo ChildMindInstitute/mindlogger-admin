@@ -21,6 +21,8 @@ export type CalendarEvent = {
   isOffRange?: boolean;
   eventSpanBefore?: boolean;
   eventSpanAfter?: boolean;
+  /** A day segment of a window longer than 24 hours: month and year views show every day such a window covers. */
+  isMultiDay?: boolean;
   periodicity: Periodicity;
   eventStart: Date;
   eventEnd: Date | null;
@@ -44,6 +46,10 @@ export type CreateEventsData = {
   colors: string[];
   nextYearDateString: string | null;
   currentYear: number;
+  /** Absent or null on events from older backends: derived from the old fields (see expandSchedule). */
+  weekdays?: Event['periodicity']['weekdays'];
+  interval?: Event['periodicity']['interval'];
+  lengthDays?: Event['lengthDays'];
 } & Pick<
   Event,
   | 'flowId'
@@ -107,4 +113,53 @@ export type GetEventsArrayFromDates = {
   startTime?: string | null;
   endTime?: string | null;
   isCrossDayEvent: boolean;
+};
+
+/** A naive local date-time ("2026-12-21T07:30", no zone) as milliseconds read as if UTC: wall-clock arithmetic. */
+export type NaiveDateTime = number;
+
+export type NaiveSpan = { start: NaiveDateTime; end: NaiveDateTime };
+
+/** When an activity can be started. A null start or end is unbounded (an always-available event with no dates). */
+export type NaiveWindow = { start: NaiveDateTime | null; end: NaiveDateTime | null };
+
+export type ScheduleExpansion = {
+  /** One per window, whole: cut only at the period's end. */
+  occurrences: NaiveSpan[];
+  /** Occurrences, from 00:00 with access before the start, merged where they overlap. */
+  windows: NaiveWindow[];
+};
+
+export type ScheduleRule = Pick<
+  CreateEventsData,
+  | 'periodicityType'
+  | 'selectedDate'
+  | 'startDate'
+  | 'endDate'
+  | 'startTime'
+  | 'endTime'
+  | 'isAlwaysAvailable'
+  | 'accessBeforeSchedule'
+  | 'weekdays'
+  | 'interval'
+  | 'lengthDays'
+>;
+
+export type GetCalendarRange = Pick<
+  CreateEventsData,
+  'selectedDate' | 'startDate' | 'nextYearDateString' | 'currentYear'
+>;
+
+export type GetEventsFromSpans = {
+  spans: NaiveSpan[];
+  commonProps: Omit<CalendarEvent, 'id' | 'start' | 'end'>;
+};
+
+export type GetAlwaysAvailableEvents = {
+  window: NaiveWindow;
+  /** Where a window with no start (no startDate) is drawn from. */
+  fallbackStart: NaiveDateTime;
+  rangeFrom: NaiveDateTime;
+  rangeTo: NaiveDateTime;
+  commonProps: Omit<CalendarEvent, 'id' | 'start' | 'end'>;
 };

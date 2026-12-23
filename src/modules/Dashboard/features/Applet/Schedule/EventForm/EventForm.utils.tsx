@@ -12,7 +12,7 @@ import {
   Periodicity,
   TimerType,
 } from 'modules/Dashboard/api';
-import { CalendarEvent } from 'modules/Dashboard/state';
+import { CalendarEvent, CreateEventsData } from 'modules/Dashboard/state';
 import { getIsRequiredValidateMessage } from 'shared/utils';
 import {
   getDaysInMonthlyPeriodicity,
@@ -457,10 +457,57 @@ export const getIdWithoutRegex = (activityOrFlowId: string) => {
   return { isFlowId, id };
 };
 
+type StoredSchedule = Pick<
+  CreateEventsData,
+  | 'periodicityType'
+  | 'selectedDate'
+  | 'startDate'
+  | 'startTime'
+  | 'endTime'
+  | 'weekdays'
+  | 'interval'
+  | 'lengthDays'
+>;
+
+/**
+ * The weekdays, interval and lengthDays of the edited event, to send back with a save: this form doesn't show them, and
+ * the backend reads a body without them as the original model, so "every 2 weeks on Mon and Thu" would come back as
+ * every Monday. A field is left out, for the backend to derive, when the form changed what it depends on: weekdays (with
+ * the selectedDate they go with) on the start date, lengthDays on the times, all of them on the frequency. An event from
+ * an older backend has none of the three, and its body stays as it was.
+ */
+const getStoredScheduleFields = (
+  { periodicity, startTime, endTime }: CreateEventType['body'],
+  stored?: StoredSchedule,
+) => {
+  const { weekdays, interval, lengthDays } = stored ?? {};
+  const hasFields = !!weekdays || typeof interval === 'number' || typeof lengthDays === 'number';
+  if (!stored || !hasFields || stored.periodicityType !== periodicity?.type) {
+    return { periodicity: {} };
+  }
+  const isStartKept = periodicity.startDate === (stored.startDate ?? stored.selectedDate);
+  const areTimesKept =
+    removeSecondsFromTime(startTime) === removeSecondsFromTime(stored.startTime) &&
+    removeSecondsFromTime(endTime) === removeSecondsFromTime(stored.endTime);
+
+  return {
+    periodicity: {
+      ...(typeof interval === 'number' && { interval }),
+      ...(weekdays &&
+        isStartKept && {
+          weekdays,
+          ...(stored.selectedDate && { selectedDate: stored.selectedDate }),
+        }),
+    },
+    ...(typeof lengthDays === 'number' && areTimesKept && { lengthDays }),
+  };
+};
+
 export const getEventPayload = (
   defaultStartDate: Date,
   getValues: UseFormGetValues<EventFormValues>,
   respondentId?: string,
+  storedSchedule?: StoredSchedule,
 ) => {
   const [
     activityOrFlowId,
@@ -550,6 +597,13 @@ export const getEventPayload = (
           selectedDate: convertDateToYearMonthDay(startDate),
         }),
     };
+
+    const { periodicity: storedPeriodicity, ...storedFields } = getStoredScheduleFields(
+      body,
+      storedSchedule,
+    );
+    Object.assign(body.periodicity, storedPeriodicity);
+    Object.assign(body, storedFields);
   }
 
   return body;

@@ -20,6 +20,10 @@ import {
   getEventStartDMYString,
 } from './Schedule.utils';
 import { NOTIFICATION_TIME_SEPARATOR } from './ImportSchedulePopup/ImportSchedule.const';
+import {
+  getScheduleModelExportCells,
+  needsScheduleModelColumns,
+} from './ScheduleModelColumns.utils';
 
 export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | null => {
   const dispatch = useAppDispatch();
@@ -30,6 +34,9 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
   const scheduledEvents: LegendEvent[] = [];
   const deactivatedEvents: LegendEvent[] = [];
   let eventsData: EventsData | undefined;
+  let hasScheduleModelColumns = false;
+  // Each CSV row's date when the file has weekdays, interval and lengthDays.
+  const scheduleModelDates: string[] = [];
 
   if (appletData) {
     const { activities = [], activityFlows = [] } = appletData;
@@ -54,6 +61,7 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
             timer,
             id: eventId,
             notification,
+            lengthDays,
           },
         ) => {
           const activityOrFlowId = activityId || flowId || '';
@@ -62,7 +70,14 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
           );
 
           if (currentActivityOrFlow && !currentActivityOrFlow?.isHidden) {
-            const { type: periodicityType, selectedDate, startDate, endDate } = periodicity;
+            const {
+              type: periodicityType,
+              selectedDate,
+              startDate,
+              endDate,
+              weekdays,
+              interval,
+            } = periodicity;
             const activityOrFlowName = currentActivityOrFlow?.name || '';
             const activityOrFlowCreatedAt = convertDateToYearMonthDay(
               currentActivityOrFlow?.createdAt
@@ -97,6 +112,15 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
               oneTimeCompletion: getTableCell(oneTimeCompletionText),
             });
 
+            const exportedSchedule = {
+              periodicityType,
+              selectedDate,
+              startTime: startTimeFull,
+              endTime: endTimeFull,
+              weekdays,
+              interval,
+              lengthDays,
+            };
             acc.scheduleExportCsv.push({
               activityName: activityOrFlowName,
               date,
@@ -105,7 +129,15 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
               notificationTime,
               frequency,
               oneTimeCompletion: oneTimeCompletionText,
+              ...getScheduleModelExportCells(exportedSchedule),
             });
+            hasScheduleModelColumns ||= needsScheduleModelColumns(exportedSchedule);
+            // The weekdays column holds the days, so a Weekly row's date can be its start date.
+            scheduleModelDates.push(
+              periodicityType === Periodicity.Weekly && startDate
+                ? getEventStartDMYString(false, startDate)
+                : date,
+            );
 
             const dataToCreateEvent = {
               activityOrFlowId,
@@ -127,6 +159,9 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
               timerType,
               timer,
               notification,
+              weekdays,
+              interval,
+              lengthDays,
             };
 
             if (dataToCreateEvent) {
@@ -163,6 +198,17 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
           eventsDataArr: [],
         },
       );
+    }
+
+    if (eventsData) {
+      eventsData.scheduleExportCsv = hasScheduleModelColumns
+        ? eventsData.scheduleExportCsv.map((row, index) => ({
+            ...row,
+            date: scheduleModelDates[index],
+          }))
+        : eventsData.scheduleExportCsv.map(
+            ({ weekdays: _weekdays, interval: _interval, lengthDays: _lengthDays, ...row }) => row,
+          );
     }
 
     const { scheduledActivitiesFlows = [], alwaysActivitiesFlows = [] } = eventsData ?? {};
