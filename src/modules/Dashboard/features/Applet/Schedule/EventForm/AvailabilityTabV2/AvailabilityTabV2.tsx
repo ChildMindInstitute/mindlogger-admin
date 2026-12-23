@@ -31,7 +31,11 @@ import { SelectEvent } from 'shared/types';
 import { DEFAULT_END_TIME, DEFAULT_START_TIME } from 'shared/consts';
 
 import { EventFormValues } from '../EventForm.types';
-import { DEFAULT_ACTIVITY_INCOMPLETE_VALUE, SCHEDULE_FORM_ITERATION } from '../EventForm.const';
+import {
+  DEFAULT_ACTIVITY_INCOMPLETE_VALUE,
+  SCHEDULE_FORM_ITERATION,
+  SCHEDULE_MAX_INTERVAL,
+} from '../EventForm.const';
 import { getAvailabilityOptions } from '../AvailabilityTab/AvailabilityTab.utils';
 import { StyledButtonsTitle, StyledWrapper } from '../AvailabilityTab/AvailabilityTab.styles';
 import {
@@ -300,7 +304,7 @@ export const AvailabilityTabV2 = ({
           control={control}
           type="number"
           label={t('scheduleRepeatEvery')}
-          inputProps={{ min: 1 }}
+          inputProps={{ min: 1, max: SCHEDULE_MAX_INTERVAL }}
           disabled={repeatUnit === 'month'}
           data-testid={`${dataTestid}-repeat-every`}
         />

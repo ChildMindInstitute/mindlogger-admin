@@ -5,9 +5,14 @@
 // the first window on startDate. Dates are naive local calendar dates, so the arithmetic is on day numbers, never
 // on Dates: no DST hour can shift a length.
 import { Periodicity } from 'modules/Dashboard/api';
+import { getFirstWeeklyDate } from 'modules/Dashboard/state/CalendarEvents/CalendarEvents.utils';
 import { DEFAULT_END_TIME, DEFAULT_START_TIME } from 'shared/consts';
 
-import { SCHEDULE_FORM_ITERATION, SCHEDULE_MAX_LENGTH_DAYS } from '../EventForm.const';
+import {
+  SCHEDULE_FORM_ITERATION,
+  SCHEDULE_MAX_INTERVAL,
+  SCHEDULE_MAX_LENGTH_DAYS,
+} from '../EventForm.const';
 import {
   AvailabilityPayload,
   BackfilledScheduleFields,
@@ -49,6 +54,8 @@ const getMinutes = (time: TimeString) => {
 /** HH:mm of an HH:mm or HH:mm:ss time. */
 const toTimeString = (time?: string | null): TimeString | null => (time ? time.slice(0, 5) : null);
 const toApiTime = (time: TimeString) => `${time}:00`;
+const getIsRepeatEveryValid = (repeatEvery: number) =>
+  Number.isInteger(repeatEvery) && repeatEvery >= 1 && repeatEvery <= SCHEDULE_MAX_INTERVAL;
 
 /**
  * The fields the backend derives for a row: as sent, or as its backfill fills a legacy row (migration
@@ -212,11 +219,12 @@ export const getScheduleErrors = (model: ScheduleFormModel): ScheduleError[] => 
   if (!model.noEndDate && getDaysBetween(startDate, endDate) < 0) {
     errors.push({ field: 'endDate', key: 'scheduleEndDateBeforeStartDate' });
   }
-  if (
-    model.repeatUnit !== 'month' &&
-    (!Number.isInteger(model.repeatEvery) || model.repeatEvery < 1)
-  ) {
-    errors.push({ field: 'repeatEvery', key: 'scheduleRepeatEveryInvalid' });
+  if (model.repeatUnit !== 'month' && !getIsRepeatEveryValid(model.repeatEvery)) {
+    errors.push({
+      field: 'repeatEvery',
+      key: 'scheduleRepeatEveryInvalid',
+      values: { max: SCHEDULE_MAX_INTERVAL },
+    });
   }
   if (model.repeatUnit === 'week' && !model.weekdays.length) {
     errors.push({ field: 'weekdays', key: 'scheduleChooseWeekday' });
@@ -264,17 +272,14 @@ const getRecurringWindow = ({
   return { startTime, endTime, lengthDays: getMinutes(endTime) <= getMinutes(startTime) ? 1 : 0 };
 };
 
-/** The first day a weekly rule opens: on a chosen weekday, in the start date's week or every interval-th week after. */
-const getFirstWeeklyDate = (startDate: DateString, weekdays: number[], interval: number) => {
-  const mondayOfStart = getDayNumber(startDate) - (getIsoWeekday(startDate) - 1);
-  for (let offset = 0; offset < 7 * interval; offset++) {
-    const date = addDaysToDate(startDate, offset);
-    const week = Math.floor((getDayNumber(date) - mondayOfStart) / 7);
-    if (week % interval === 0 && weekdays.includes(getIsoWeekday(date))) return date;
-  }
-
-  return startDate;
-};
+/**
+ * A weekly rule's first day, as CSV import finds it. The start date while the form is half filled: no weekday chosen, or
+ * a "repeat every" that isn't valid.
+ */
+const getFirstDayOfWeekly = (startDate: DateString, weekdays: number[], interval: number) =>
+  weekdays.length && getIsRepeatEveryValid(interval)
+    ? getFirstWeeklyDate(startDate, weekdays, interval)
+    : startDate;
 
 /**
  * The backend fields for valid form values. Not recurring is ONCE on startDate, closing lengthDays later; all day is
@@ -347,11 +352,68 @@ export const getSchedulePayload = (model: ScheduleFormModel): SchedulePayload =>
     periodicity: {
       type: Periodicity.Weekly,
       ...period,
-      selectedDate: getFirstWeeklyDate(model.startDate, weekdays, model.repeatEvery),
+      selectedDate: getFirstDayOfWeekly(model.startDate, weekdays, model.repeatEvery),
       weekdays,
       interval: model.repeatEvery,
     },
     ...times,
+  };
+};
+
+/** A stored schedule as the backend takes it back, or null when it wouldn't: a window that never opens. */
+const getStoredPayload = (stored: StoredSchedule): SchedulePayload | null => {
+  const { periodicityType, selectedDate, startDate, endDate } = stored;
+  const { weekdays, interval, lengthDays } = getBackfilledScheduleFields(stored);
+  const startTime = toTimeString(stored.startTime);
+  const endTime = toTimeString(stored.endTime);
+  if (!startTime || !endTime || lengthDays === null) return null;
+  if (lengthDays === 0 && getMinutes(endTime) <= getMinutes(startTime)) return null;
+
+  return {
+    periodicity: {
+      type: periodicityType,
+      ...(selectedDate && { selectedDate }),
+      ...(startDate && { startDate }),
+      ...(endDate && { endDate }),
+      weekdays,
+      interval,
+    },
+    startTime: toApiTime(startTime),
+    endTime: toApiTime(endTime),
+    lengthDays,
+  };
+};
+
+/**
+ * The payload of an edited event. A schedule the form leaves as it opened goes back as stored, so saving a notification
+ * or a timer never changes when the event opens: the form can't show a legacy all day's 23:59, a monthly day other than
+ * the start date's, or a missing start date. When the rest of the schedule changed but not its start date, the monthly
+ * day and the missing start date are kept too. `defaultDate` is the one the form was opened with.
+ */
+export const getEditedSchedulePayload = (
+  model: ScheduleFormModel,
+  stored: StoredSchedule,
+  defaultDate: DateString,
+): SchedulePayload => {
+  const payload = getSchedulePayload(model);
+  if (stored.periodicityType === Periodicity.Always) return payload;
+  const opened = getScheduleFormModel(stored, defaultDate);
+  const isUnchanged = JSON.stringify(getSchedulePayload(opened)) === JSON.stringify(payload);
+  if (isUnchanged) return getStoredPayload(stored) ?? payload;
+  if (!opened.recurring || !model.recurring || opened.startDate !== model.startDate) return payload;
+
+  const { startDate, ...periodicity } = payload.periodicity;
+  const isStartNeeded = !!stored.startDate || (periodicity.interval ?? 1) > 1;
+  const isMonthlyKept =
+    periodicity.type === Periodicity.Monthly && stored.periodicityType === Periodicity.Monthly;
+
+  return {
+    ...payload,
+    periodicity: {
+      ...periodicity,
+      ...(isStartNeeded && { startDate }),
+      ...(isMonthlyKept && stored.selectedDate && { selectedDate: stored.selectedDate }),
+    },
   };
 };
 
@@ -383,6 +445,7 @@ export const getAvailabilityPayload = ({
   accessBeforeSchedule,
   alwaysDate,
   model,
+  stored,
 }: GetAvailabilityPayload): AvailabilityPayload => {
   if (alwaysAvailable) {
     return {
@@ -398,7 +461,7 @@ export const getAvailabilityPayload = ({
 
   return {
     accessBeforeSchedule: accessBeforeSchedule && !opensAtMidnight,
-    ...getSchedulePayload(model),
+    ...(stored ? getEditedSchedulePayload(model, stored, alwaysDate) : getSchedulePayload(model)),
   };
 };
 

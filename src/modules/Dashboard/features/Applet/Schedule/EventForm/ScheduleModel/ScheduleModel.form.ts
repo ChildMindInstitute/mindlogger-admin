@@ -85,6 +85,10 @@ export const getScheduleFormFields = (model: ScheduleFormModel): ScheduleFormFie
 export const getIsScheduleModelValues = (values?: Partial<EventFormValues>) =>
   typeof values?.recurring === 'boolean';
 
+/** The period's last day as the reminder checks read it: null with no end date, when the hidden end date means nothing. */
+export const getPeriodEndDate = (values: Partial<EventFormValues> = {}) =>
+  getIsScheduleModelValues(values) && values.recurring && values.noEndDate ? null : values.endDate;
+
 /**
  * Whether any time of day is inside an open window, so notification and reminder times needn't be checked against the
  * window's times: always available, or windows of 24 hours or more (the backend skips the check for those too). Only

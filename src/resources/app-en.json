@@ -1460,7 +1460,7 @@
   "scheduleEndDateBeforeStartDate": "End date must be on or after the start date.",
   "scheduleEndsBeforeStarts": "Ends must be after Starts.",
   "scheduleOver24TooShort": "With Greater than 24-hour window on, the window must end more than 24 hours after it starts: raise Days after start or the end time.",
-  "scheduleRepeatEveryInvalid": "Repeat every must be a whole number, 1 or more.",
+  "scheduleRepeatEveryInvalid": "Repeat every must be a whole number from 1 to {{max}}.",
   "scheduleWindowTooLong": "A window can close at most {{max}} days after the day it opens.",
   "scheduleAllDay": "All day",
   "scheduleAllDayFirstToLast": "All day (start of first day to end of last day)",

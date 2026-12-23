@@ -13,3 +13,5 @@ export const YEARS_TO_ADD_IF_NO_END_DATE = 10;
 export const SCHEDULE_FORM_ITERATION: 3 | 4 = 4;
 /** The longest window, in days after the day it opens: the backend's MAX_LENGTH_DAYS. */
 export const SCHEDULE_MAX_LENGTH_DAYS = 30;
+/** The largest "repeat every": the backend's MAX_INTERVAL. */
+export const SCHEDULE_MAX_INTERVAL = 32767;

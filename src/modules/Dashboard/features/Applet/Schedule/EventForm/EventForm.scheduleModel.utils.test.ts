@@ -1,8 +1,17 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-nocheck
 import { Periodicity, TimerType } from 'modules/Dashboard/api';
+import {
+  expandSchedule,
+  parseNaiveDateTime,
+} from 'modules/Dashboard/state/CalendarEvents/CalendarEvents.utils';
 
-import { getDefaultValues, getEventPayload, getStoredSchedule } from './EventForm.utils';
+import {
+  activityAvailabilityAtDayTest,
+  getDefaultValues,
+  getEventPayload,
+  getStoredSchedule,
+} from './EventForm.utils';
 import { getIsAnyTimeInWindow, getIsScheduleBeyondOriginalModel } from './ScheduleModel';
 
 const defaultStartDate = new Date(2026, 11, 16);
@@ -162,6 +171,127 @@ describe('getEventPayload', () => {
   });
 });
 
+describe('editing a stored event', () => {
+  const daily = {
+    periodicityType: Periodicity.Daily,
+    selectedDate: null,
+    startDate: '2026-12-01',
+    endDate: '2027-02-28',
+    startTime: '09:00:00',
+    endTime: '17:00:00',
+  };
+  /** The body sent after opening the event in the form and changing `changes`. */
+  const save = (stored, changes = {}) => {
+    const editedEvent = { alwaysAvailable: false, periodicity: stored.periodicityType };
+    const values = {
+      ...getDefaultValues(defaultStartDate, editedEvent, { storedSchedule: stored }),
+      activityOrFlowId: 'activity-1',
+      ...changes,
+    };
+
+    return getEventPayload(defaultStartDate, getValuesOf(values), undefined, stored, true);
+  };
+  const occurrencesOf = ({ periodicity: { type, ...dates }, startTime, endTime, lengthDays }) =>
+    expandSchedule(
+      { periodicityType: type, ...dates, startTime, endTime, lengthDays },
+      parseNaiveDateTime('2026-11-01'),
+      parseNaiveDateTime('2027-04-01'),
+    ).occurrences;
+  const occurrencesOfStored = ({ periodicityType, weekdays, interval, ...stored }) =>
+    occurrencesOf({
+      periodicity: { type: periodicityType, weekdays, interval, ...stored },
+      ...stored,
+    });
+
+  test('saved with its schedule unchanged, every stored schedule opens the same windows', () => {
+    const repeats = [
+      ...[undefined, 1, 3].map((interval) => ({ periodicityType: Periodicity.Daily, interval })),
+      { periodicityType: Periodicity.Weekdays },
+      ...['2026-12-01', '2026-12-04', '2026-11-30'].flatMap((selectedDate) => [
+        { periodicityType: Periodicity.Weekly, selectedDate },
+        { periodicityType: Periodicity.Weekly, selectedDate, weekdays: [1, 4], interval: 2 },
+        { periodicityType: Periodicity.Weekly, selectedDate, weekdays: [7], interval: 1 },
+      ]),
+      ...['2026-12-01', '2026-12-31', '2026-10-15'].map((selectedDate) => ({
+        periodicityType: Periodicity.Monthly,
+        selectedDate,
+      })),
+      { periodicityType: Periodicity.Once, selectedDate: '2026-12-16' },
+    ];
+    const windows = [
+      {},
+      { startTime: '22:00:00', endTime: '06:00:00' },
+      { startTime: '00:00:00', endTime: '23:59:00' },
+      { startTime: '00:00:00', endTime: '23:59:00', lengthDays: 0 },
+      { startTime: '00:00:00', endTime: '00:00:00', lengthDays: 1 },
+      { startTime: '07:30:00', endTime: '08:00:00', lengthDays: 2 },
+      { startTime: '00:00:00', endTime: '23:59:00', lengthDays: 3 },
+    ];
+    const periods = [
+      {},
+      { endDate: null },
+      { startDate: null },
+      { startDate: null, endDate: null },
+    ];
+    let count = 0;
+    for (const repeat of repeats)
+      for (const window of windows)
+        for (const period of periods) {
+          // The backend takes no "every N" without a start date.
+          if (repeat.interval > 1 && period.startDate === null) continue;
+          const stored = { ...daily, ...repeat, ...window, ...period };
+          const occurrences = occurrencesOfStored(stored);
+          expect(occurrences.length).toBeGreaterThan(0);
+          expect([stored, occurrencesOf(save(stored))]).toEqual([stored, occurrences]);
+          count++;
+        }
+    expect(count).toBeGreaterThan(400);
+  });
+  test('an old all-day event stays 00:00 to 23:59, and one changed in the form becomes 24 hours', () => {
+    const allDay = { ...daily, startTime: '00:00:00', endTime: '23:59:00' };
+    expect(save(allDay)).toMatchObject({
+      startTime: '00:00:00',
+      endTime: '23:59:00',
+      lengthDays: 0,
+    });
+    expect(save(allDay, { repeatEvery: 2 })).toMatchObject({
+      periodicity: { interval: 2 },
+      startTime: '00:00:00',
+      endTime: '00:00:00',
+      lengthDays: 1,
+    });
+  });
+  test('a change that leaves the start date alone keeps the monthly day and a missing start date', () => {
+    const monthly = {
+      ...daily,
+      periodicityType: Periodicity.Monthly,
+      selectedDate: '2026-12-31',
+    };
+    expect(save(monthly, { endTime: '18:00' }).periodicity).toMatchObject({
+      selectedDate: '2026-12-31',
+      startDate: '2026-12-01',
+    });
+    expect(save(monthly, { startDate: new Date(2026, 11, 5) }).periodicity).toMatchObject({
+      selectedDate: '2026-12-05',
+      startDate: '2026-12-05',
+    });
+    const unbounded = { ...daily, startDate: null };
+    expect(save(unbounded, { endTime: '18:00' }).periodicity).not.toHaveProperty('startDate');
+    // "Every N" is counted from the start date, so it needs the one the form shows.
+    expect(save(unbounded, { repeatEvery: 2 }).periodicity.startDate).toBe('2026-12-16');
+    expect(save(unbounded, { startDate: new Date(2026, 11, 5) }).periodicity.startDate).toBe(
+      '2026-12-05',
+    );
+  });
+  test('an event that never opens is sent as the form shows it, which the backend takes', () => {
+    expect(save({ ...daily, endTime: '09:00:00', lengthDays: 0 })).toMatchObject({
+      startTime: '09:00:00',
+      endTime: '09:00:00',
+      lengthDays: 1,
+    });
+  });
+});
+
 describe('the Notifications tab’s checks and the schedule model', () => {
   const scheduled = (values) => ({
     ...getDefaultValues(defaultStartDate, undefined, { storedSchedule: null }),
@@ -183,6 +313,29 @@ describe('the Notifications tab’s checks and the schedule model', () => {
         scheduled({ recurring: true, allDay: false, startTime: '09:00', endTime: '09:00' }),
       ),
     ).toBe(true);
+  });
+  test('with no end date, a reminder can be on any later day; with one, only inside the period', () => {
+    const isDayAccepted = (values) =>
+      activityAvailabilityAtDayTest(1, { from: [{}, { value: scheduled(values) }] });
+    const oneDay = { recurring: true, allDay: false, startTime: '09:00', endTime: '17:00' };
+    [Periodicity.Daily, Periodicity.Weekdays, Periodicity.Monthly].forEach((periodicity) => {
+      expect(isDayAccepted({ ...oneDay, periodicity, noEndDate: true })).toBe(true);
+      expect(isDayAccepted({ ...oneDay, periodicity, noEndDate: false })).toBe(false);
+    });
+    const onDay7 = (values) =>
+      activityAvailabilityAtDayTest(7, { from: [{}, { value: scheduled(values) }] });
+    const weekly = {
+      ...oneDay,
+      periodicity: Periodicity.Weekly,
+      repeatUnit: 'week',
+      weekdays: [3],
+    };
+    expect(onDay7({ ...weekly, noEndDate: true })).toBe(true);
+    expect(onDay7({ ...weekly, noEndDate: false })).toBe(false);
+    // Not recurring: noEndDate is hidden, and on by default.
+    expect(isDayAccepted({ ...oneDay, recurring: false, periodicity: Periodicity.Once })).toBe(
+      true,
+    );
   });
   test('shapes the original model can’t hold skip its day-by-day reminder check', () => {
     expect(getIsScheduleBeyondOriginalModel(scheduled({ recurring: true }))).toBe(false);

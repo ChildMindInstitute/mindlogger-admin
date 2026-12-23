@@ -90,6 +90,8 @@ export type GetAvailabilityPayload = {
   /** The day an always-available event is sent with: the day the form was opened on. */
   alwaysDate: DateString;
   model: ScheduleFormModel;
+  /** The edited event's stored schedule; none for a new event. */
+  stored?: StoredSchedule;
 };
 
 export type AvailabilityPayload = Pick<

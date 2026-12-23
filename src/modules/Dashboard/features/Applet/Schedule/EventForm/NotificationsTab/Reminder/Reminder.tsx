@@ -15,6 +15,7 @@ import {
   DEFAULT_ACTIVITY_INCOMPLETE_VALUE,
   YEARS_TO_ADD_IF_NO_END_DATE,
 } from '../../EventForm.const';
+import { getPeriodEndDate } from '../../ScheduleModel';
 import { Header } from '../Header';
 import { StyledColInner, StyledNotificationWrapper } from '../NotificationsTab.styles';
 import { StyledInputWrapper, StyledReminder } from './Reminder.styles';
@@ -27,10 +28,11 @@ export const Reminder = ({ 'data-testid': dataTestid }: ReminderProps) => {
   const activityIncompleteField = 'reminder.activityIncomplete';
   const reminderTimeField = 'reminder.reminderTime';
 
-  const [periodicity, startDate, endDate, startTime, endTime] = useWatch({
+  const [periodicity, startDate, formEndDate, startTime, endTime, recurring, noEndDate] = useWatch({
     control,
-    name: ['periodicity', 'startDate', 'endDate', 'startTime', 'endTime'],
+    name: ['periodicity', 'startDate', 'endDate', 'startTime', 'endTime', 'recurring', 'noEndDate'],
   });
+  const endDate = getPeriodEndDate({ endDate: formEndDate, recurring, noEndDate });
 
   const isOncePeriodicity = periodicity === Periodicity.Once;
   const isWeeklyPeriodicity = periodicity === Periodicity.Weekly;

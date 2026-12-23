@@ -53,6 +53,7 @@ import {
   getDefaultScheduleFormModel,
   getIsAnyTimeInWindow,
   getIsScheduleBeyondOriginalModel,
+  getPeriodEndDate,
   getScheduleFormFields,
   getScheduleFormModel,
   getScheduleErrors,
@@ -648,6 +649,7 @@ export const getEventPayload = (
         accessBeforeSchedule,
         alwaysDate: convertDateToYearMonthDay(defaultStartDate),
         model: getScheduleFormModelFromValues(getValues()),
+        stored: storedSchedule,
       }),
     };
   }
@@ -697,7 +699,8 @@ export const getEventPayload = (
 
 export const getActivityIncompleteCommonFields = (formContext: yup.TestContext<yup.AnyObject>) => {
   const startDate = formContext.from?.[1]?.value?.startDate;
-  const endDate = formContext.from?.[1]?.value?.endDate;
+  // null with no end date, as the checks below test for.
+  const endDate = getPeriodEndDate(formContext.from?.[1]?.value) as Date;
   const startTime = formContext.from?.[1]?.value?.startTime;
   const endTime = formContext.from?.[1]?.value?.endTime;
   const periodicity = formContext.from?.[1]?.value?.periodicity;

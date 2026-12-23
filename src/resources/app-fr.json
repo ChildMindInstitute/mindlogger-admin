@@ -1459,7 +1459,7 @@
   "scheduleEndDateBeforeStartDate": "La date de fin doit être identique ou postérieure à la date de début.",
   "scheduleEndsBeforeStarts": "La fin doit être postérieure au début.",
   "scheduleOver24TooShort": "Avec l'option Fenêtre de plus de 24 heures activée, la fenêtre doit se terminer plus de 24 heures après son début : augmentez le nombre de jours après le début ou l'heure de fin.",
-  "scheduleRepeatEveryInvalid": "La valeur de Répéter tous les doit être un nombre entier égal ou supérieur à 1.",
+  "scheduleRepeatEveryInvalid": "La valeur de Répéter tous les doit être un nombre entier de 1 à {{max}}.",
   "scheduleWindowTooLong": "Une fenêtre peut se terminer au plus tard {{max}} jours après le jour où elle commence.",
   "scheduleAllDay": "Toute la journée",
   "scheduleAllDayFirstToLast": "Toute la journée (du début du premier jour à la fin du dernier jour)",

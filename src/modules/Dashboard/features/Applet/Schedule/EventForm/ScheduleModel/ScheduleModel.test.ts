@@ -44,7 +44,7 @@ const getBackendRefusal = (body: AvailabilityPayload, extendedShapes: boolean): 
     }
   }
   const interval = periodicity.interval ?? 1;
-  if (interval < 1) return 'IntervalPeriodicityError';
+  if (interval < 1 || interval > 32767) return 'IntervalRangeError';
   if (interval > 1) {
     if (type !== Periodicity.Daily && type !== Periodicity.Weekly)
       return 'IntervalPeriodicityError';
@@ -413,7 +413,7 @@ describe('the payload of each shape, and the backend accepts it', () => {
     for (const isRecurring of [false, true])
       for (const allDay of [false, true])
         for (const repeatUnit of ['day', 'week', 'month'] as const)
-          for (const repeatEvery of [1, 2])
+          for (const repeatEvery of [1, 2, 32767, 32768])
             for (const weekdays of [[], [3], [1, 4], [1, 2, 3, 4, 5], [7]])
               for (const over24 of [false, true])
                 for (const daysAfter of [null, 1, 2, 29, 30])
@@ -677,6 +677,21 @@ describe('a stored event as form values', () => {
         null,
       ]);
     }
+  });
+});
+
+describe('a half-filled form', () => {
+  it('has a payload to read, however large the repeat', () => {
+    for (const repeatEvery of [0, NaN, 1.5, 32768, 1e12]) {
+      const model = recurring({ repeatUnit: 'week', weekdays: [1], repeatEvery });
+      expect(getSchedulePayload(model).periodicity.selectedDate).toBe('2026-12-16');
+      expect(getScheduleErrors(model)).toEqual([
+        { field: 'repeatEvery', key: 'scheduleRepeatEveryInvalid', values: { max: 32767 } },
+      ]);
+    }
+    expect(
+      getSchedulePayload(recurring({ repeatUnit: 'week', weekdays: [] })).periodicity.selectedDate,
+    ).toBe('2026-12-16');
   });
 });
 
