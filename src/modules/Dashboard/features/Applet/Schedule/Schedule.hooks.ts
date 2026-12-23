@@ -20,6 +20,10 @@ import {
   getEventStartDMYString,
 } from './Schedule.utils';
 import { NOTIFICATION_TIME_SEPARATOR } from './ImportSchedulePopup/ImportSchedule.const';
+import {
+  getScheduleModelExportCells,
+  needsScheduleModelColumns,
+} from './ScheduleModelColumns.utils';
 
 export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | null => {
   const dispatch = useAppDispatch();
@@ -30,6 +34,7 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
   const scheduledEvents: LegendEvent[] = [];
   const deactivatedEvents: LegendEvent[] = [];
   let eventsData: EventsData | undefined;
+  let hasScheduleModelColumns = false;
 
   if (appletData) {
     const { activities = [], activityFlows = [] } = appletData;
@@ -105,6 +110,15 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
               oneTimeCompletion: getTableCell(oneTimeCompletionText),
             });
 
+            const exportedSchedule = {
+              periodicityType,
+              selectedDate,
+              startTime: startTimeFull,
+              endTime: endTimeFull,
+              weekdays,
+              interval,
+              lengthDays,
+            };
             acc.scheduleExportCsv.push({
               activityName: activityOrFlowName,
               date,
@@ -113,7 +127,9 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
               notificationTime,
               frequency,
               oneTimeCompletion: oneTimeCompletionText,
+              ...getScheduleModelExportCells(exportedSchedule),
             });
+            hasScheduleModelColumns ||= needsScheduleModelColumns(exportedSchedule);
 
             const dataToCreateEvent = {
               activityOrFlowId,
@@ -173,6 +189,12 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
           calendarEventsArr: [],
           eventsDataArr: [],
         },
+      );
+    }
+
+    if (eventsData && !hasScheduleModelColumns) {
+      eventsData.scheduleExportCsv = eventsData.scheduleExportCsv.map(
+        ({ weekdays: _weekdays, interval: _interval, lengthDays: _lengthDays, ...row }) => row,
       );
     }
 

@@ -30,6 +30,14 @@ export type CheckFields = {
   hasInvalidData: boolean;
 };
 
+/** The weekdays, interval and lengthDays cells' errors: in the result only when the file has those columns. */
+export type ScheduleModelCheckFields = {
+  invalidWeekdays: InvalidField;
+  invalidInterval: InvalidField;
+  invalidLengthDays: InvalidField;
+  hasInvalidData: boolean;
+};
+
 export type ImportScheduleHookProps = {
   appletName: string;
   scheduleExportData: ScheduleExportCsv;
@@ -49,6 +57,9 @@ export enum ImportScheduleErrors {
   StartEndTime = 'startEndTime',
   BetweenStartEndTime = 'betweenStartEndTime',
   OneTimeCompletion = 'oneTimeCompletion',
+  Weekdays = 'weekdays',
+  Interval = 'interval',
+  LengthDays = 'lengthDays',
 }
 
 export type Steps = 0 | 1 | 2;
