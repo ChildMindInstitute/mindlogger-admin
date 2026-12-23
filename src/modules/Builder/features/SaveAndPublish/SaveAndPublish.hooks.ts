@@ -16,7 +16,6 @@ import {
   Encryption,
   getDictionaryObject,
   getEncryptionToServer,
-  getSanitizedContent,
   getUpdatedAppletUrl,
   Mixpanel,
   MixpanelEventType,
@@ -71,7 +70,6 @@ export const useAppletDataFromForm = () => {
 
     return {
       ...appletInfo,
-      displayName: getSanitizedContent(appletInfo.displayName, true, true),
       activities: appletInfo?.activities.map(
         (activity) =>
           ({

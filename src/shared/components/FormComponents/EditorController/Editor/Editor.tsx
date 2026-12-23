@@ -9,7 +9,6 @@ import {
 } from 'shared/components/MarkDownEditor';
 import { Spinner, SpinnerUiType } from 'shared/components/Spinner';
 import { StyledFlexColumn, StyledFlexSpaceBetween, theme } from 'shared/styles';
-import { getSanitizedContent } from 'shared/utils/forms';
 
 import { StyledMdEditor } from './Editor.styles';
 import { fixAngleBrackets, getCustomIcons, getDefToolbars, getToolbars } from './Editor.utils';
@@ -50,7 +49,6 @@ export const Editor = ({
   return (
     <StyledFlexColumn sx={{ position: 'relative' }} data-testid={dataTestid}>
       <StyledMdEditor
-        sanitize={(content: string) => getSanitizedContent(content)}
         editorId={editorId}
         className={`${uiType} ${disabled ? 'disabled' : ''} ${error ? 'has-error' : ''}`}
         ref={editorRef}
