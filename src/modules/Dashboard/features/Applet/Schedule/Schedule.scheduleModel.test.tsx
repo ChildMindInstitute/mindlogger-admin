@@ -1,6 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-nocheck
-// The schedule CSV export's weekdays, interval and lengthDays columns: written only when an event needs them.
+// The schedule CSV export's weekdays, interval and lengthDays columns: written with enableScheduleModel, or when an event needs them.
 import { ReactNode } from 'react';
 import { renderHook } from '@testing-library/react';
 import { Provider } from 'react-redux';
@@ -8,6 +8,7 @@ import { Provider } from 'react-redux';
 import { initialStateData } from 'shared/state';
 import { setupStore } from 'redux/store';
 import { mockedAppletData } from 'shared/mock';
+import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 import * as reduxHooks from 'redux/store/hooks';
 import {
   expandSchedule,
@@ -18,7 +19,7 @@ import {
   getUploadedScheduleErrors,
   prepareImportPayload,
 } from './ImportSchedulePopup/ImportSchedulePopup.utils';
-import { defaultExportHeader } from './Legend/Legend.const';
+import { defaultExportHeader, scheduleModelExportHeader } from './Legend/Legend.const';
 import { usePreparedEvents } from './Schedule.hooks';
 import { needsScheduleModelColumns, SCHEDULE_MODEL_COLUMNS } from './ScheduleModelColumns.utils';
 
@@ -80,7 +81,11 @@ const events = [
   }),
 ];
 
-const exportRows = (storedEvents) => {
+const exportRows = (storedEvents, enableScheduleModel = false) => {
+  vi.mocked(useFeatureFlags).mockReturnValue({
+    featureFlags: { enableScheduleModel },
+    resetLDContext: vi.fn(),
+  });
   const store = setupStore({
     applets: {
       events: {
@@ -209,6 +214,17 @@ describe('schedule CSV export', () => {
       selectedDate: '2026-12-03',
       weekdays: [4],
     });
+  });
+
+  test('with the flag on, the columns are always there', () => {
+    const rows = exportRows([weekly, always], true);
+    rows.forEach((row) => expect(Object.keys(row)).toEqual(scheduleModelExportHeader));
+    expect(
+      rows.map(({ weekdays, interval, lengthDays }) => [weekdays, interval, lengthDays]),
+    ).toEqual([
+      ['Sun', '1', '1'],
+      ['-', '-', '-'],
+    ]);
   });
 
   const day = { selectedDate: '2026-12-17', startTime: '09:00:00', endTime: '17:00:00' };

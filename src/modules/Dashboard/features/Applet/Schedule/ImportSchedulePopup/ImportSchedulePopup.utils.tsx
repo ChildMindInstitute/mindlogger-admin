@@ -9,7 +9,7 @@ import { DateFormats, DEFAULT_API_START_TIME, DEFAULT_API_END_TIME } from 'share
 
 import { convertDateToYearMonthDay } from '../Schedule.utils';
 import { ScheduleExportCsv } from '../Schedule.types';
-import { defaultExportHeader } from '../Legend/Legend.const';
+import { defaultExportHeader, scheduleModelExportHeader } from '../Legend/Legend.const';
 import {
   getScheduleModelCellErrors,
   getScheduleModelImportFields,
@@ -407,11 +407,12 @@ const isScheduleModelColumn = (column: string) =>
 /**
  * The uploaded file's errors. weekdays, interval and lengthDays are known columns; their checks and errors, and their
  * names among the valid columns, are added only when the file has them, so a file without them is checked exactly as
- * before.
+ * before. With `isScheduleModel` (enableScheduleModel) the valid columns always name them.
  */
 export const getUploadedScheduleErrors = (
   currentSchedule: ScheduleExportCsv,
   uploadedSchedule?: Record<string, string | number>[],
+  isScheduleModel = false,
 ) => {
   if (!uploadedSchedule) return null;
 
@@ -449,8 +450,8 @@ export const getUploadedScheduleErrors = (
       data: unknownColumns.length
         ? getInvalidColumnsError(
             unknownColumns,
-            hasScheduleModelColumns
-              ? [...defaultExportHeader, ...SCHEDULE_MODEL_COLUMNS]
+            hasScheduleModelColumns || isScheduleModel
+              ? scheduleModelExportHeader
               : defaultExportHeader,
           )
         : null,

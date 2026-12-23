@@ -6,12 +6,17 @@ import { Svg } from 'shared/components';
 import { AnalyticsCalendarPrefix } from 'shared/consts';
 import { StyledFlexColumn, StyledFlexTopCenter, variables } from 'shared/styles';
 import { exportTemplate, Mixpanel, MixpanelCalendarEvent, MixpanelProps } from 'shared/utils';
+import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 
 import { ExportSchedulePopup } from '../ExportSchedulePopup';
 import { ImportSchedulePopup } from '../ImportSchedulePopup';
 import { useSchedule } from '../ScheduleProvider/ScheduleProvider.hooks';
 import { ExpandedList } from './ExpandedList';
-import { defaultExportHeader, getScheduleTemplateExampleRows } from './Legend.const';
+import {
+  defaultExportHeader,
+  getScheduleTemplateExampleRows,
+  scheduleModelExportHeader,
+} from './Legend.const';
 import { useExpandedLists } from './Legend.hooks';
 import { StyledLegend } from './Legend.styles';
 import { LegendProps } from './Legend.types';
@@ -37,6 +42,8 @@ export const Legend = ({
     userId,
   } = useSchedule();
   const expandedLists = useExpandedLists(legendEvents, onClickClearEvents, onClickCreateEvent);
+  // M2-11276: the weekdays, interval and lengthDays columns.
+  const isScheduleModel = !!useFeatureFlags()?.featureFlags?.enableScheduleModel;
 
   const { scheduleExportTableData = [], scheduleExportCsv = [] } = legendEvents ?? {};
   const dataTestid = 'dashboard-calendar-schedule-legend';
@@ -55,12 +62,14 @@ export const Legend = ({
 
     const data = isExport
       ? scheduleExportCsv
-      : [...getScheduleTemplateExampleRows(), ...scheduleExportCsv];
+      : [...getScheduleTemplateExampleRows(isScheduleModel), ...scheduleExportCsv];
+
+    const exportHeader = isScheduleModel ? scheduleModelExportHeader : defaultExportHeader;
 
     await exportTemplate({
       data,
       fileName: getFileName(),
-      defaultData: data.length > 0 ? null : defaultExportHeader,
+      defaultData: data.length > 0 ? null : exportHeader,
     });
 
     isExport && setShowExportSchedulePopup(false);

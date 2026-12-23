@@ -3,6 +3,7 @@ import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 
 import { ImportedFile } from 'shared/components';
+import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 
 import { ImportScheduleHookProps } from './ImportSchedulePopup.types';
 import {
@@ -18,6 +19,7 @@ export const useImportSchedule = ({ appletName, scheduleExportData }: ImportSche
   const [isSubmitDisabled, setIsSubmitDisabled] = useState(false);
   const [uploadedFile, setUploadedFile] = useState<null | ImportedFile>(null);
   const [validationError, setValidationError] = useState<JSX.Element | null>(null);
+  const isScheduleModel = !!useFeatureFlags()?.featureFlags?.enableScheduleModel;
 
   const handleSuccessfullyUploaded = (file: ImportedFile) => {
     setUploadedFile(file);
@@ -41,7 +43,7 @@ export const useImportSchedule = ({ appletName, scheduleExportData }: ImportSche
       duplicateAlwaysAvailableActivities,
       hasInvalidData,
       ...otherErrors
-    } = getUploadedScheduleErrors(scheduleExportData, data) || {};
+    } = getUploadedScheduleErrors(scheduleExportData, data, isScheduleModel) || {};
 
     if (
       hasInvalidData ||

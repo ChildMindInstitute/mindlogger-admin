@@ -93,6 +93,38 @@ describe('Reminder component', () => {
     expect(screen.queryByTestId(`${dataTestid}-reminder`)).not.toBeInTheDocument();
   });
 
+  test.each`
+    schedule                              | days
+    ${{ weekdays: [3] }}                  | ${7}
+    ${{ weekdays: [3], repeatEvery: 2 }}  | ${1}
+    ${{ weekdays: [1, 3] }}               | ${1}
+    ${{ weekdays: [3], noEndDate: true }} | ${7}
+  `('the arrows step $days with the schedule form’s $schedule', async ({ schedule, days }) => {
+    const defaultValues = {
+      periodicity: Periodicity.Weekly,
+      alwaysAvailable: false,
+      recurring: true,
+      allDay: false,
+      noEndDate: false,
+      repeatEvery: 1,
+      repeatUnit: 'week',
+      over24: false,
+      daysAfter: null,
+      startDate,
+      endDate: schedule.noEndDate ? startDate : endDate,
+      startTime: '09:00',
+      endTime: '17:00',
+      reminder: { activityIncomplete: 0, reminderTime: '12:00' },
+      ...schedule,
+    };
+    await act(() => {
+      renderWithProviders(<FormWrapper defaultValues={defaultValues} />);
+    });
+    const activityIncomplete = screen.getByTestId(`${dataTestid}-activity-incomplete`);
+    await userEvent.click(within(activityIncomplete).getByTestId('button-arrow-up'));
+    expect(activityIncomplete.querySelector('input')).toHaveValue(days);
+  });
+
   test('render Reminder component, periodicity = WEEKDAYS', async () => {
     const defaultValues = {
       periodicity: Periodicity.Weekdays,

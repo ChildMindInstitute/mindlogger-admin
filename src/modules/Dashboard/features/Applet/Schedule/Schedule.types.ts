@@ -17,7 +17,7 @@ export type ScheduleExportItem = {
   notificationTime: string;
   frequency: string;
   oneTimeCompletion: string;
-  /** Only when an event in the schedule needs them (ScheduleModelColumns.utils.ts). */
+  /** With enableScheduleModel, or when an event in the schedule needs them (ScheduleModelColumns.utils.ts). */
   weekdays?: string;
   interval?: string;
   lengthDays?: string;

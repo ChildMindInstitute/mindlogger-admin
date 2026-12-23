@@ -9,9 +9,13 @@ import {
   getTimerDurationCheck,
   getActivityIncompleteValidation,
   getReminderTimeValidation,
+  scheduleFieldTest,
 } from './EventForm.utils';
 
-export const EventFormSchema = () => {
+/** With isScheduleModel (enableScheduleModel), the Iteration 3/4 form's checks replace the start/end time check. */
+export const EventFormSchema = ({
+  isScheduleModel = false,
+}: { isScheduleModel?: boolean } = {}) => {
   const { t } = i18n;
   const activityRequired = t('activityRequired');
   const selectValidPeriod = t('selectValidPeriod');
@@ -42,8 +46,27 @@ export const EventFormSchema = () => {
       activityOrFlowId: yup.string().required(activityRequired),
       timerDuration: getTimerDurationCheck(),
       idleTime: getTimerDurationCheck(),
-      startTime: getTimeComparison(selectValidPeriod),
-      endTime: getTimeComparison(''),
+      ...(isScheduleModel
+        ? {
+            endDate: yup
+              .mixed()
+              .nullable()
+              .test({ name: 'schedule', test: scheduleFieldTest('endDate') }),
+            endTime: yup.string().test({ name: 'schedule', test: scheduleFieldTest('endTime') }),
+            repeatEvery: yup
+              .mixed()
+              .nullable()
+              .test({ name: 'schedule', test: scheduleFieldTest('repeatEvery') }),
+            weekdays: yup.array().test({ name: 'schedule', test: scheduleFieldTest('weekdays') }),
+            daysAfter: yup
+              .mixed()
+              .nullable()
+              .test({ name: 'schedule', test: scheduleFieldTest('daysAfter') }),
+          }
+        : {
+            startTime: getTimeComparison(selectValidPeriod),
+            endTime: getTimeComparison(''),
+          }),
       notifications: yup.array().of(notificationSchema),
       reminder: yup.object().nullable().shape({
         activityIncomplete: getActivityIncompleteValidation(),

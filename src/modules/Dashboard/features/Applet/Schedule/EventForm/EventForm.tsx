@@ -13,6 +13,7 @@ import { Option, SelectController } from 'shared/components/FormComponents';
 import { UiType } from 'shared/components/Tabs/Tabs.types';
 import { AnalyticsCalendarPrefix } from 'shared/consts';
 import { useAsync } from 'shared/hooks/useAsync';
+import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 import { applet, workspaces } from 'shared/state';
 import { StyledBodyLarge, StyledModalWrapper, theme, variables } from 'shared/styles';
 import { getErrorMessage, Mixpanel, MixpanelCalendarEvent, MixpanelProps } from 'shared/utils';
@@ -30,6 +31,7 @@ import {
   getEventFormTabs,
   getEventPayload,
   getIdWithoutRegex,
+  getStoredSchedule,
 } from './EventForm.utils';
 
 export const EventForm = forwardRef<EventFormRef, EventFormProps>(
@@ -54,8 +56,20 @@ export const EventForm = forwardRef<EventFormRef, EventFormProps>(
     const appletData = applet.useAppletData();
     const { ownerId } = workspaces.useData() || {};
     const appletId = appletData?.result.id;
-    const defaultValues = getDefaultValues(defaultStartDate, editedEvent);
     const eventsData = calendarEvents.useCreateEventsData() || [];
+    const { featureFlags } = useFeatureFlags();
+    // M2-11276: the Iteration 3/4 schedule form. Off, the form is exactly as before.
+    const isScheduleModel = !!featureFlags.enableScheduleModel;
+    // What that form opened with. A save compares with the same event, even if the list was refreshed meanwhile.
+    const [opened] = useState(() => ({
+      storedSchedule: getStoredSchedule(eventsData, editedEvent),
+      startDate: defaultStartDate,
+    }));
+    const defaultValues = getDefaultValues(
+      isScheduleModel ? opened.startDate : defaultStartDate,
+      editedEvent,
+      isScheduleModel ? { storedSchedule: opened.storedSchedule } : undefined,
+    );
 
     const isIndividualCalendar = !!userId;
     const analyticsPrefix = isIndividualCalendar
@@ -63,7 +77,7 @@ export const EventForm = forwardRef<EventFormRef, EventFormProps>(
       : AnalyticsCalendarPrefix.GeneralCalendar;
 
     const form = useForm<EventFormValues>({
-      resolver: yupResolver(EventFormSchema() as ObjectSchema<EventFormValues>),
+      resolver: yupResolver(EventFormSchema({ isScheduleModel }) as ObjectSchema<EventFormValues>),
       defaultValues,
       mode: 'onChange',
     });
@@ -99,12 +113,17 @@ export const EventForm = forwardRef<EventFormRef, EventFormProps>(
     }, {});
 
     const eventFormConfig = {
-      hasAvailabilityErrors: !!errors.startTime || !!errors.endTime,
+      hasAvailabilityErrors:
+        !!errors.startTime ||
+        !!errors.endTime ||
+        (isScheduleModel &&
+          (!!errors.endDate || !!errors.repeatEvery || !!errors.weekdays || !!errors.daysAfter)),
       hasTimerErrors: !!errors.timerDuration,
       hasNotificationsErrors: !!errors.notifications || !!errors.reminder,
       hasAlwaysAvailableOption,
       'data-testid': dataTestid,
       removeWarnings,
+      isScheduleModel,
     };
 
     const getEvents = () => {
@@ -136,8 +155,16 @@ export const EventForm = forwardRef<EventFormRef, EventFormProps>(
       if (!appletId) {
         return;
       }
-      const storedSchedule = eventsData.find(({ eventId }) => eventId === editedEvent?.eventId);
-      const body = getEventPayload(defaultStartDate, getValues, userId, storedSchedule);
+      const storedSchedule = isScheduleModel
+        ? opened.storedSchedule
+        : eventsData.find(({ eventId }) => eventId === editedEvent?.eventId);
+      const body = getEventPayload(
+        isScheduleModel ? opened.startDate : defaultStartDate,
+        getValues,
+        userId,
+        storedSchedule ?? undefined,
+        isScheduleModel,
+      );
 
       if (editedEvent) {
         const {
