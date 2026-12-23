@@ -242,7 +242,16 @@ describe('editing a stored event', () => {
           const stored = { ...daily, ...repeat, ...window, ...period };
           const occurrences = occurrencesOfStored(stored);
           expect(occurrences.length).toBeGreaterThan(0);
-          expect([stored, occurrencesOf(save(stored))]).toEqual([stored, occurrences]);
+          const saved = save(stored);
+          expect([stored, occurrencesOf(saved)]).toEqual([stored, occurrences]);
+          const { type, selectedDate = null, startDate = null, endDate = null } = saved.periodicity;
+          expect({ type, selectedDate, startDate, endDate }).toEqual({
+            type: stored.periodicityType,
+            selectedDate: stored.selectedDate,
+            startDate: stored.startDate,
+            endDate: stored.endDate,
+          });
+          expect([saved.startTime, saved.endTime]).toEqual([stored.startTime, stored.endTime]);
           count++;
         }
     expect(count).toBeGreaterThan(400);

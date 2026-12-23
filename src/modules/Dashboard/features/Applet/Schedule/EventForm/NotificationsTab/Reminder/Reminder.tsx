@@ -15,7 +15,7 @@ import {
   DEFAULT_ACTIVITY_INCOMPLETE_VALUE,
   YEARS_TO_ADD_IF_NO_END_DATE,
 } from '../../EventForm.const';
-import { getPeriodEndDate } from '../../ScheduleModel';
+import { getIsScheduleBeyondOriginalModel, getPeriodEndDate } from '../../ScheduleModel';
 import { Header } from '../Header';
 import { StyledColInner, StyledNotificationWrapper } from '../NotificationsTab.styles';
 import { StyledInputWrapper, StyledReminder } from './Reminder.styles';
@@ -28,11 +28,9 @@ export const Reminder = ({ 'data-testid': dataTestid }: ReminderProps) => {
   const activityIncompleteField = 'reminder.activityIncomplete';
   const reminderTimeField = 'reminder.reminderTime';
 
-  const [periodicity, startDate, formEndDate, startTime, endTime, recurring, noEndDate] = useWatch({
-    control,
-    name: ['periodicity', 'startDate', 'endDate', 'startTime', 'endTime', 'recurring', 'noEndDate'],
-  });
-  const endDate = getPeriodEndDate({ endDate: formEndDate, recurring, noEndDate });
+  const values = useWatch({ control }) as Partial<EventFormValues>;
+  const { periodicity, startDate, startTime = '', endTime = '' } = values;
+  const endDate = getPeriodEndDate(values);
 
   const isOncePeriodicity = periodicity === Periodicity.Once;
   const isWeeklyPeriodicity = periodicity === Periodicity.Weekly;
@@ -50,8 +48,10 @@ export const Reminder = ({ 'data-testid': dataTestid }: ReminderProps) => {
     trigger(reminderTimeField);
   };
 
+  // The arrows step from week to week, except for a schedule that doesn't open once a week.
+  const areArrowsWeekly = isWeeklyPeriodicity && !getIsScheduleBeyondOriginalModel(values);
   const daysInPeriod =
-    isWeeklyPeriodicity &&
+    areArrowsWeekly &&
     startDate &&
     getDaysInPeriod({
       isCrossDayEvent,
@@ -64,7 +64,7 @@ export const Reminder = ({ 'data-testid': dataTestid }: ReminderProps) => {
     getWeeklyDays({ daysInPeriod, startDate: startDate as Date, isCrossDayEvent }).daysArr;
 
   const handleArrowPress = (value: number, type: ArrowPressType) => {
-    if (isWeeklyPeriodicity && weeklyDays) {
+    if (weeklyDays) {
       const isAddType = type === ArrowPressType.Add;
       const prevValue = isAddType ? value - 1 : value + 1;
       let currentIndex = weeklyDays.indexOf(prevValue);

@@ -2,7 +2,7 @@
 // @ts-nocheck
 // The event form with enableScheduleModel off (exactly as before) and on (the Iteration 3/4 Availability tab), through
 // the create and edit popups.
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 
@@ -11,6 +11,7 @@ import { initialStateData } from 'redux/modules';
 import { mockedCurrentWorkspace } from 'shared/mock';
 import { page } from 'resources';
 import { JEST_TEST_TIMEOUT } from 'shared/consts';
+import { calendarEvents } from 'modules/Dashboard/state';
 import { useFeatureFlags } from 'shared/hooks/useFeatureFlags';
 import { mockSuccessfulHttpResponse } from 'shared/utils/axios-mocks';
 
@@ -273,6 +274,58 @@ describe('EventForm and enableScheduleModel', () => {
           { signal: undefined },
         ),
       );
+    },
+    JEST_TEST_TIMEOUT,
+  );
+
+  test(
+    'a save compares with the event the form opened with, though the list was refreshed meanwhile',
+    async () => {
+      setScheduleModel(true);
+      // Monthly on the 31st, over a period from the 18th.
+      const monthly = {
+        ...preloadedState.calendarEvents.createEventsData.data[0],
+        periodicityType: 'MONTHLY',
+        selectedDate: '2024-03-31',
+      };
+      const popupTestid = 'dashboard-calendar-edit-event-popup';
+      const { store } = renderWithProviders(
+        <EditEventPopup
+          open
+          editedEvent={{ ...mockEditedEvent, periodicity: 'MONTHLY' }}
+          setEditEventPopupVisible={vi.fn()}
+          defaultStartDate={mockDefaultStartDate}
+          onClose={vi.fn()}
+        />,
+        {
+          ...renderOptions,
+          preloadedState: {
+            ...preloadedState,
+            calendarEvents: {
+              ...preloadedState.calendarEvents,
+              createEventsData: { data: [monthly] },
+            },
+          },
+        },
+      );
+      await screen.findByTestId(popupTestid);
+      act(() => {
+        store.dispatch(
+          calendarEvents.actions.setCreateEventsData([{ ...monthly, selectedDate: '2024-03-30' }]),
+        );
+      });
+      await userEvent.click(
+        within(
+          screen.getByTestId(`${popupTestid}-form-availability-access-before-schedule`),
+        ).getByRole('checkbox'),
+      );
+      await userEvent.click(screen.getByTestId(`${popupTestid}-submit-button`));
+
+      await waitFor(() => expect(vi.mocked(axios.put)).toBeCalled());
+      expect(vi.mocked(axios.put).mock.calls[0][1]).toMatchObject({
+        accessBeforeSchedule: true,
+        periodicity: { type: 'MONTHLY', selectedDate: '2024-03-31', startDate: '2024-03-18' },
+      });
     },
     JEST_TEST_TIMEOUT,
   );

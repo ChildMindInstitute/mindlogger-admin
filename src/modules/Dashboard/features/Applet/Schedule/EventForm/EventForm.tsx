@@ -60,10 +60,15 @@ export const EventForm = forwardRef<EventFormRef, EventFormProps>(
     const { featureFlags } = useFeatureFlags();
     // M2-11276: the Iteration 3/4 schedule form. Off, the form is exactly as before.
     const isScheduleModel = !!featureFlags.enableScheduleModel;
+    // What that form opened with. A save compares with the same event, even if the list was refreshed meanwhile.
+    const [opened] = useState(() => ({
+      storedSchedule: getStoredSchedule(eventsData, editedEvent),
+      startDate: defaultStartDate,
+    }));
     const defaultValues = getDefaultValues(
-      defaultStartDate,
+      isScheduleModel ? opened.startDate : defaultStartDate,
       editedEvent,
-      isScheduleModel ? { storedSchedule: getStoredSchedule(eventsData, editedEvent) } : undefined,
+      isScheduleModel ? { storedSchedule: opened.storedSchedule } : undefined,
     );
 
     const isIndividualCalendar = !!userId;
@@ -150,12 +155,14 @@ export const EventForm = forwardRef<EventFormRef, EventFormProps>(
       if (!appletId) {
         return;
       }
-      const storedSchedule = eventsData.find(({ eventId }) => eventId === editedEvent?.eventId);
+      const storedSchedule = isScheduleModel
+        ? opened.storedSchedule
+        : eventsData.find(({ eventId }) => eventId === editedEvent?.eventId);
       const body = getEventPayload(
-        defaultStartDate,
+        isScheduleModel ? opened.startDate : defaultStartDate,
         getValues,
         userId,
-        storedSchedule,
+        storedSchedule ?? undefined,
         isScheduleModel,
       );
 
