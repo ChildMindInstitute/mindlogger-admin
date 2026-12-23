@@ -4,6 +4,7 @@ import { Box } from '@mui/material';
 
 import { SingleApplet } from 'shared/state';
 import { NotificationType, Periodicity, TimerType } from 'modules/Dashboard/api';
+import { getFirstWeeklyDate } from 'modules/Dashboard/state/CalendarEvents/CalendarEvents.utils';
 import { DateFormats, DEFAULT_API_START_TIME, DEFAULT_API_END_TIME } from 'shared/consts';
 
 import { convertDateToYearMonthDay } from '../Schedule.utils';
@@ -78,7 +79,7 @@ export const getDuplicateAlwaysAvailableError = (activityNames: string[]) => (
   </Box>
 );
 
-export const getInvalidColumnsError = (columns: string[]) => (
+export const getInvalidColumnsError = (columns: string[], validColumns = defaultExportHeader) => (
   <Box {...commonErrorBoxProps}>
     <Trans i18nKey="importScheduleErrors.invalidColumns">
       Unknown columns:
@@ -87,7 +88,7 @@ export const getInvalidColumnsError = (columns: string[]) => (
       </strong>
       . Valid columns:
       <strong>
-        <>{{ validColumns: defaultExportHeader.join(', ') }}</>
+        <>{{ validColumns: validColumns.join(', ') }}</>
       </strong>
       .
     </Trans>
@@ -404,8 +405,9 @@ const isScheduleModelColumn = (column: string) =>
   (SCHEDULE_MODEL_COLUMNS as readonly string[]).includes(column);
 
 /**
- * The uploaded file's errors. weekdays, interval and lengthDays are known columns; their checks and errors are added
- * only when the file has them, so a file without them is checked exactly as before.
+ * The uploaded file's errors. weekdays, interval and lengthDays are known columns; their checks and errors, and their
+ * names among the valid columns, are added only when the file has them, so a file without them is checked exactly as
+ * before.
  */
 export const getUploadedScheduleErrors = (
   currentSchedule: ScheduleExportCsv,
@@ -427,11 +429,11 @@ export const getUploadedScheduleErrors = (
   const unknownColumns = columns.filter(
     (column) => !defaultExportHeader.includes(column) && !isScheduleModelColumn(column),
   );
-  const { hasInvalidData: hasInvalidScheduleModelData, ...scheduleModelErrors } = columns.some(
-    isScheduleModelColumn,
-  )
-    ? getScheduleModelColumnsErrors(uploadedSchedule as ScheduleExportCsv)
-    : { hasInvalidData: false };
+  const hasScheduleModelColumns = columns.some(isScheduleModelColumn);
+  const { hasInvalidData: hasInvalidScheduleModelData, ...scheduleModelErrors } =
+    hasScheduleModelColumns
+      ? getScheduleModelColumnsErrors(uploadedSchedule as ScheduleExportCsv)
+      : { hasInvalidData: false };
   // An Always available activity can only have one row
   const duplicateAlwaysAvailableActivities = [
     ...new Set(
@@ -444,7 +446,14 @@ export const getUploadedScheduleErrors = (
 
   return {
     invalidColumns: {
-      data: unknownColumns.length ? getInvalidColumnsError(unknownColumns) : null,
+      data: unknownColumns.length
+        ? getInvalidColumnsError(
+            unknownColumns,
+            hasScheduleModelColumns
+              ? [...defaultExportHeader, ...SCHEDULE_MODEL_COLUMNS]
+              : defaultExportHeader,
+          )
+        : null,
       id: 'invalid-columns',
     },
     ...props,
@@ -483,6 +492,17 @@ export const prepareImportPayload = (
     // The weekdays, interval and lengthDays cells, when the file has them; none for an older file.
     const { periodicity: scheduleModelPeriodicity, ...scheduleModelFields } =
       getScheduleModelImportFields(cells as ScheduleModelCells);
+    // With a weekdays cell a Weekly row's date is its start date, and selectedDate the first day it opens.
+    const firstWeeklyDate =
+      periodicityType === Periodicity.Weekly &&
+      scheduleModelPeriodicity.weekdays &&
+      uploadedDate instanceof Date
+        ? getFirstWeeklyDate(
+            convertDateToYearMonthDay(uploadedDate),
+            scheduleModelPeriodicity.weekdays,
+            scheduleModelPeriodicity.interval,
+          )
+        : null;
 
     return {
       startTime:
@@ -519,6 +539,7 @@ export const prepareImportPayload = (
               : convertDateToYearMonthDay(getEndOfYearDate(uploadedDate)),
         }),
         ...scheduleModelPeriodicity,
+        ...(firstWeeklyDate && { selectedDate: firstWeeklyDate }),
       },
       ...scheduleModelFields,
       activityId,

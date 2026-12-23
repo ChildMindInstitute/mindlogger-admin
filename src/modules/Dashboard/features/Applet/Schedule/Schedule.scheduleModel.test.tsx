@@ -9,7 +9,15 @@ import { initialStateData } from 'shared/state';
 import { setupStore } from 'redux/store';
 import { mockedAppletData } from 'shared/mock';
 import * as reduxHooks from 'redux/store/hooks';
+import {
+  expandSchedule,
+  parseNaiveDateTime,
+} from 'modules/Dashboard/state/CalendarEvents/CalendarEvents.utils';
 
+import {
+  getUploadedScheduleErrors,
+  prepareImportPayload,
+} from './ImportSchedulePopup/ImportSchedulePopup.utils';
 import { defaultExportHeader } from './Legend/Legend.const';
 import { usePreparedEvents } from './Schedule.hooks';
 import { needsScheduleModelColumns, SCHEDULE_MODEL_COLUMNS } from './ScheduleModelColumns.utils';
@@ -125,6 +133,82 @@ describe('schedule CSV export', () => {
       ['Every 3 days', '-', '3', '2'],
       ['Always', '-', '-', '-'],
     ]);
+  });
+
+  // The CSV has no end date and no access before the start: import sets the end of the year, and no access.
+  const period = { startDate: '2026-03-04', endDate: '2026-12-31' }; // from a Wednesday
+  const repeats = [
+    ...[1, 2, 5].map((interval) => ({ type: 'DAILY', selectedDate: null, interval, ...period })),
+    // selectedDate on the first day the schedule opens, on a later one, and on a day it doesn't open.
+    ...['2026-03-04', '2026-03-05', '2026-03-12', '2026-03-14'].flatMap((selectedDate) =>
+      [[4], [1, 4], [2, 3], [1, 7]].flatMap((weekdays) =>
+        [1, 2, 3].map((interval) => ({
+          type: 'WEEKLY',
+          selectedDate,
+          weekdays,
+          interval,
+          ...period,
+        })),
+      ),
+    ),
+    { type: 'WEEKDAYS', selectedDate: null, weekdays: [1, 2, 3, 4, 5], interval: 1, ...period },
+    { type: 'MONTHLY', selectedDate: '2026-03-31', interval: 1, ...period },
+    { type: 'ONCE', selectedDate: '2026-03-04', interval: 1, startDate: null, endDate: null },
+  ];
+  const windowTimes = [
+    { startTime: '09:00:00', endTime: '17:00:00', lengthDays: 0 },
+    { startTime: '22:00:00', endTime: '06:00:00', lengthDays: 1 },
+    { startTime: '00:00:00', endTime: '00:00:00', lengthDays: 1 },
+    { startTime: '07:30:00', endTime: '08:00:00', lengthDays: 9 },
+  ];
+  const occurrencesOf = ({ periodicity: { type, ...periodicity }, ...fields }) =>
+    expandSchedule(
+      { periodicityType: type, ...periodicity, ...fields },
+      parseNaiveDateTime('2026-01-01'),
+      parseNaiveDateTime('2026-08-01'),
+    ).occurrences;
+
+  test('a file with the columns imports as schedules that open the same windows', () => {
+    const stored = repeats.flatMap((periodicity) =>
+      windowTimes.map((times) => event('e', 'a1', { periodicity, ...times })),
+    );
+    const rows = exportRows(stored);
+    expect(rows).toHaveLength(stored.length);
+    expect(getUploadedScheduleErrors(rows, rows).hasInvalidData).toBe(false);
+    const imported = prepareImportPayload(rows, appletData);
+    stored.forEach((storedEvent, index) => {
+      const occurrences = occurrencesOf(storedEvent);
+      expect(occurrences.length).toBeGreaterThan(0);
+      expect({ index, occurrences: occurrencesOf(imported[index]) }).toEqual({
+        index,
+        occurrences,
+      });
+    });
+  });
+
+  test('an imported weekly schedule keeps its start date, and selectedDate is the first day it opens', () => {
+    const [, thursdays] = exportRows([
+      everyThreeDays,
+      event('e4', 'a1', {
+        periodicity: {
+          type: 'WEEKLY',
+          selectedDate: '2026-12-10',
+          startDate: '2026-12-01',
+          endDate: null,
+          weekdays: [4],
+          interval: 1,
+        },
+        startTime: '09:00:00',
+        endTime: '17:00:00',
+        lengthDays: 0,
+      }),
+    ]);
+    expect(thursdays.date).toBe('01 Dec 2026');
+    expect(prepareImportPayload([thursdays], appletData)[0].periodicity).toMatchObject({
+      startDate: '2026-12-01',
+      selectedDate: '2026-12-03',
+      weekdays: [4],
+    });
   });
 
   const day = { selectedDate: '2026-12-17', startTime: '09:00:00', endTime: '17:00:00' };

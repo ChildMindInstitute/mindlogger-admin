@@ -367,6 +367,19 @@ export const getEffectiveWeekdays = ({
   return [];
 };
 
+/**
+ * The first day a weekly schedule opens, YYYY-MM-DD: on one of its weekdays (sorted), in the week of startDate or
+ * `interval` weeks later.
+ */
+export const getFirstWeeklyDate = (startDate: string, weekdays: number[], interval = 1) => {
+  const startDay = getNaiveDay(startDate);
+  const inFirstWeek = weekdays.find((weekday) => weekday >= getIsoWeekday(startDay));
+  const day =
+    getMonday(startDay) + (inFirstWeek ? inFirstWeek - 1 : 7 * interval + weekdays[0] - 1);
+
+  return formatNaiveDateTime(day * DAY_MS).slice(0, 10);
+};
+
 /** Merges spans that overlap. Spans that only touch stay apart. */
 export const mergeNaiveSpans = (spans: NaiveSpan[]): NaiveSpan[] =>
   [...spans]

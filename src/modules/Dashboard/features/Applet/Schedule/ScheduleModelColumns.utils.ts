@@ -4,11 +4,13 @@
 // derives the three from the original columns).
 //
 // Formats:
+// - date (of a Weekly row): with weekdays, the start date, and selectedDate is the first of the weekdays from it on.
+//   Without the columns it is both dates, as before.
 // - weekdays: the days a Weekly row opens on, separated by ; (as notificationTime separates times). Export writes
 //   English three-letter names, e.g. "Mon;Thu". Import also takes , as the separator, full English names in any case,
 //   and ISO numbers (1 = Monday ... 7 = Sunday), e.g. "1;4". Weekdays rows take only Mon;Tue;Wed;Thu;Fri. - or empty:
 //   not set (Weekly: the weekday of the date).
-// - interval: every N days (Daily) or weeks (Weekly), a whole number 1 or more; more than 1 only for Daily and Weekly.
+// - interval: every N days (Daily) or weeks (Weekly), 1 to 32767; more than 1 only for Daily and Weekly.
 //   - or empty: 1.
 // - lengthDays: the window closes this many days after the day it opens, at the end time, 0 to 30. 0 needs the end
 //   time after the start time; 1 or more allows any end time, equal included. - for Always available; - or empty for
@@ -37,6 +39,8 @@ const WEEKDAY_FULL_NAMES = [
 const WORKING_DAYS = '1,2,3,4,5';
 const NOT_SET = '-';
 const MAX_LENGTH_DAYS = 30;
+// The largest interval the backend stores.
+const MAX_INTERVAL = 32767;
 
 const isEmptyCell = (value?: string | number | null) =>
   value === undefined || value === null || ['', NOT_SET].includes(String(value).trim());
@@ -159,6 +163,7 @@ export const getScheduleModelCellErrors = ({
     interval === undefined ||
     (interval !== null &&
       (interval < 1 ||
+        interval > MAX_INTERVAL ||
         (interval > 1 && type !== Periodicity.Daily && type !== Periodicity.Weekly)));
   const isLengthDaysInvalid =
     lengthDays === undefined ||

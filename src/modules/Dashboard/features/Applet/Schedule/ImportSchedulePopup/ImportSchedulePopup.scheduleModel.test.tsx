@@ -101,7 +101,9 @@ describe('a file with the new columns', () => {
     expect([payload[0].periodicity, payload[0].lengthDays]).toEqual([
       expect.objectContaining({
         type: 'WEEKLY',
-        selectedDate: '2024-03-06',
+        startDate: '2024-03-06',
+        // The first Monday or Thursday from the start date, a Wednesday.
+        selectedDate: '2024-03-07',
         weekdays: [1, 4],
         interval: 2,
       }),
@@ -152,6 +154,7 @@ describe('a file with the new columns', () => {
     ${{ frequency: 'Daily', weekdays: 'Mon' }}                                | ${[true, false, false]}
     ${{ frequency: 'Weekdays', weekdays: 'Mon;Thu' }}                         | ${[true, false, false]}
     ${{ interval: '0' }}                                                      | ${[false, true, false]}
+    ${{ interval: '32768' }}                                                  | ${[false, true, false]}
     ${{ interval: 'two' }}                                                    | ${[false, true, false]}
     ${{ frequency: 'Monthly', interval: '2' }}                                | ${[false, true, false]}
     ${{ lengthDays: '31' }}                                                   | ${[false, false, true]}
@@ -171,10 +174,21 @@ describe('a file with the new columns', () => {
   test('says what each cell takes', () => {
     expect(renderedErrors([row({ weekdays: 'x', interval: '0', lengthDays: '31' })])).toEqual([
       'Weekdays. Valid data format: days separated by ; as Mon;Thu or ISO numbers 1;4 (1 = Monday, 7 = Sunday) for Weekly, Mon;Tue;Wed;Thu;Fri for Weekdays, or -.',
-      'Interval. Valid data format: a whole number, 1 or more (more than 1 only for Daily and Weekly), or -.',
+      'Interval. Valid data format: a whole number from 1 to 32767 (more than 1 only for Daily and Weekly), or -.',
       'Length Days. Valid data format: a whole number from 0 to 30 (0 only when Activity End Time is after Activity Start Time) for Scheduled activity, - for Always available activity.',
     ]);
   });
+});
+
+test('the unknown-columns error lists the new columns when the file has one of them', () => {
+  const text = (fields) =>
+    renderWithProviders(<>{errorsOf([row(fields)]).invalidColumns.data}</>).container.textContent;
+  const original =
+    'activityName, date, startTime, endTime, notificationTime, frequency, oneTimeCompletion';
+  expect(text({ weekday: 'Mon' })).toBe(`Unknown columns: weekday. Valid columns: ${original}.`);
+  expect(text({ weekday: 'Mon', interval: '2' })).toBe(
+    `Unknown columns: weekday. Valid columns: ${original}, weekdays, interval, lengthDays.`,
+  );
 });
 
 describe('export and import agree', () => {

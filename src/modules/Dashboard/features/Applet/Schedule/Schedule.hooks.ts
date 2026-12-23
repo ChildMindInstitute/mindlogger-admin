@@ -35,6 +35,8 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
   const deactivatedEvents: LegendEvent[] = [];
   let eventsData: EventsData | undefined;
   let hasScheduleModelColumns = false;
+  // Each CSV row's date when the file has weekdays, interval and lengthDays.
+  const scheduleModelDates: string[] = [];
 
   if (appletData) {
     const { activities = [], activityFlows = [] } = appletData;
@@ -130,6 +132,12 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
               ...getScheduleModelExportCells(exportedSchedule),
             });
             hasScheduleModelColumns ||= needsScheduleModelColumns(exportedSchedule);
+            // The weekdays column holds the days, so a Weekly row's date can be its start date.
+            scheduleModelDates.push(
+              periodicityType === Periodicity.Weekly && startDate
+                ? getEventStartDMYString(false, startDate)
+                : date,
+            );
 
             const dataToCreateEvent = {
               activityOrFlowId,
@@ -192,10 +200,15 @@ export const usePreparedEvents = (appletData?: SingleApplet): PreparedEvents | n
       );
     }
 
-    if (eventsData && !hasScheduleModelColumns) {
-      eventsData.scheduleExportCsv = eventsData.scheduleExportCsv.map(
-        ({ weekdays: _weekdays, interval: _interval, lengthDays: _lengthDays, ...row }) => row,
-      );
+    if (eventsData) {
+      eventsData.scheduleExportCsv = hasScheduleModelColumns
+        ? eventsData.scheduleExportCsv.map((row, index) => ({
+            ...row,
+            date: scheduleModelDates[index],
+          }))
+        : eventsData.scheduleExportCsv.map(
+            ({ weekdays: _weekdays, interval: _interval, lengthDays: _lengthDays, ...row }) => row,
+          );
     }
 
     const { scheduledActivitiesFlows = [], alwaysActivitiesFlows = [] } = eventsData ?? {};
