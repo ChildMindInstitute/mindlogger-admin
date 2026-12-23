@@ -54,6 +54,9 @@ const getMinutes = (time: TimeString) => {
 /** HH:mm of an HH:mm or HH:mm:ss time. */
 const toTimeString = (time?: string | null): TimeString | null => (time ? time.slice(0, 5) : null);
 const toApiTime = (time: TimeString) => `${time}:00`;
+/** The original form's all day, 00:00 to 23:59 of one day. The form reads it as all day and never writes a new one. */
+const getIsLegacyAllDay = (startTime: TimeString, endTime: TimeString, lengthDays: number) =>
+  startTime === MIDNIGHT && endTime === DEFAULT_END_TIME && lengthDays === 0;
 const getIsRepeatEveryValid = (repeatEvery: number) =>
   Number.isInteger(repeatEvery) && repeatEvery >= 1 && repeatEvery <= SCHEDULE_MAX_INTERVAL;
 
@@ -135,7 +138,7 @@ export const getScheduleFormModel = (
   const startTime = toTimeString(stored.startTime) ?? DEFAULT_START_TIME;
   const endTime = toTimeString(stored.endTime) ?? DEFAULT_END_TIME;
   const length = lengthDays ?? 0;
-  const isLegacyAllDay = startTime === MIDNIGHT && endTime === DEFAULT_END_TIME && length === 0;
+  const isLegacyAllDay = getIsLegacyAllDay(startTime, endTime, length);
   const allDay = isLegacyAllDay || (startTime === MIDNIGHT && endTime === MIDNIGHT && length >= 1);
   // All day keeps the times a control reveals at their defaults.
   const times = allDay ? {} : { startTime, endTime };
@@ -259,7 +262,7 @@ const getRecurringWindow = ({
   over24,
   daysAfter,
 }: ScheduleFormModel) => {
-  if (allDay) {
+  if (allDay || (!over24 && getIsLegacyAllDay(startTime, endTime, 0))) {
     return {
       startTime: MIDNIGHT,
       endTime: MIDNIGHT,
@@ -283,14 +286,16 @@ const getFirstDayOfWeekly = (startDate: DateString, weekdays: number[], interval
 
 /**
  * The backend fields for valid form values. Not recurring is ONCE on startDate, closing lengthDays later; all day is
- * 00:00 to 00:00, a whole number of days. Recurring is DAILY, WEEKLY or MONTHLY over the period; Monday to Friday
- * every week is WEEKDAYS, and a weekly rule's selectedDate is its first day, so a reader of the original model, which
- * takes the weekday from selectedDate, finds a day the rule opens on. weekdays, interval and lengthDays are always
- * sent: an update that leaves them out is read as the original model's shape.
+ * 00:00 to 00:00, a whole number of days, and so are the times 00:00 to 23:59 of one day, which the form reads as all
+ * day: they are what it shows when all day is switched off. Recurring is DAILY, WEEKLY or MONTHLY over the period;
+ * Monday to Friday every week is WEEKDAYS, and a weekly rule's selectedDate is its first day, so a reader of the
+ * original model, which takes the weekday from selectedDate, finds a day the rule opens on. weekdays, interval and
+ * lengthDays are always sent: an update that leaves them out is read as the original model's shape.
  */
 export const getSchedulePayload = (model: ScheduleFormModel): SchedulePayload => {
   if (!model.recurring) {
     const days = getDaysBetween(model.startDate, model.endDate);
+    const allDay = model.allDay || getIsLegacyAllDay(model.startTime, model.endTime, days);
 
     return {
       periodicity: {
@@ -299,9 +304,9 @@ export const getSchedulePayload = (model: ScheduleFormModel): SchedulePayload =>
         weekdays: null,
         interval: 1,
       },
-      startTime: toApiTime(model.allDay ? MIDNIGHT : model.startTime),
-      endTime: toApiTime(model.allDay ? MIDNIGHT : model.endTime),
-      lengthDays: model.allDay ? days + 1 : days,
+      startTime: toApiTime(allDay ? MIDNIGHT : model.startTime),
+      endTime: toApiTime(allDay ? MIDNIGHT : model.endTime),
+      lengthDays: allDay ? days + 1 : days,
     };
   }
 

@@ -270,6 +270,19 @@ describe('editing a stored event', () => {
       lengthDays: 1,
     });
   });
+  test('all day switched off: with the times left alone the event stays as stored, with others it is a window that day', () => {
+    const old = { ...daily, startTime: '00:00:00', endTime: '23:59:00' };
+    const current = { ...daily, startTime: '00:00:00', endTime: '00:00:00', lengthDays: 1 };
+    expect(save(old, { allDay: false })).toMatchObject({ endTime: '23:59:00', lengthDays: 0 });
+    expect(save(current, { allDay: false })).toMatchObject({ endTime: '00:00:00', lengthDays: 1 });
+    for (const stored of [old, current]) {
+      expect(save(stored, { allDay: false, startTime: '09:00', endTime: '17:00' })).toMatchObject({
+        startTime: '09:00:00',
+        endTime: '17:00:00',
+        lengthDays: 0,
+      });
+    }
+  });
   test('a change that leaves the start date alone keeps the monthly day and a missing start date', () => {
     const monthly = {
       ...daily,

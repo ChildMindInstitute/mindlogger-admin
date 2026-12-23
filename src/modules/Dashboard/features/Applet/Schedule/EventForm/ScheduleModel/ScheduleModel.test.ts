@@ -305,6 +305,34 @@ describe('the payload of each shape, and the backend accepts it', () => {
       }),
     ).toEqual([{ field: 'endDate', key: 'scheduleWindowTooLong', values: { max: 30 } }]);
   });
+  it('00:00 to 23:59 of one day saves as all day, never in the original form’s shape', () => {
+    const times = { allDay: false, startTime: '00:00', endTime: '23:59' };
+    const window = (model: ScheduleFormModel) => {
+      const { startTime, endTime, lengthDays } = getSchedulePayload(model);
+
+      return [startTime, endTime, lengthDays];
+    };
+    const wholeDay = ['00:00:00', '00:00:00', 1];
+    expect(window({ ...base, ...times })).toEqual(wholeDay);
+    expect(window(recurring({ ...times, repeatUnit: 'day', repeatEvery: 3 }))).toEqual(wholeDay);
+    expect(window(recurring({ ...times, repeatUnit: 'week', weekdays: [1, 4] }))).toEqual(wholeDay);
+    expect(window(recurring({ ...times, repeatUnit: 'month' }))).toEqual(wholeDay);
+
+    // Only those times on one day: other times stay as typed, and so does a longer window that ends at 23:59.
+    const typed = { ...times, startTime: '00:01' };
+    expect(window(recurring({ ...typed, repeatUnit: 'day' }))).toEqual(['00:01:00', '23:59:00', 0]);
+    expect(window({ ...base, ...times, endTime: '23:58' })).toEqual(['00:00:00', '23:58:00', 0]);
+    expect(window({ ...base, ...times, endDate: '2026-12-18' })).toEqual([
+      '00:00:00',
+      '23:59:00',
+      2,
+    ]);
+    expect(
+      window(
+        recurring({ ...times, repeatUnit: 'day', repeatEvery: 3, over24: true, daysAfter: 1 }),
+      ),
+    ).toEqual(['00:00:00', '23:59:00', 1]);
+  });
   it('always available, as the form sends it today', () => {
     const payload = getAvailabilityPayload({
       alwaysAvailable: true,

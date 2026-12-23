@@ -213,6 +213,38 @@ describe('EventForm and enableScheduleModel', () => {
   );
 
   test(
+    'a new event with all day switched off and its times left alone saves as all day, not as 00:00 to 23:59',
+    async () => {
+      setScheduleModel(true);
+      await openCreatePopupWithScheduledAccess();
+      await userEvent.click(
+        screen.getByTestId(`${createTestid}-form-activity`).querySelector('.MuiSelect-select'),
+      );
+      await userEvent.click(
+        within(await screen.findByRole('listbox')).getByText('Mock Activity 1'),
+      );
+      await userEvent.click(screen.getByTestId(`${formTestid}-recurring-0`));
+      await userEvent.click(
+        within(screen.getByTestId(`${formTestid}-all-day`)).getByRole('checkbox'),
+      );
+      const timeInput = (name: string) =>
+        screen.getByTestId(`${formTestid}-${name}`).querySelector('input');
+      expect(timeInput('start-time')).toHaveValue('00:00');
+      expect(timeInput('end-time')).toHaveValue('23:59');
+      await userEvent.click(screen.getByTestId(`${createTestid}-submit-button`));
+
+      await waitFor(() => expect(vi.mocked(axios.post)).toBeCalled());
+      expect(vi.mocked(axios.post).mock.calls[0][1]).toMatchObject({
+        periodicity: { type: 'DAILY', startDate: '2024-03-18', interval: 1 },
+        startTime: '00:00:00',
+        endTime: '00:00:00',
+        lengthDays: 1,
+      });
+    },
+    JEST_TEST_TIMEOUT,
+  );
+
+  test(
     'with the flag on, editing a legacy weekly event opens it as weekly on its day, and saves the weekday set',
     async () => {
       setScheduleModel(true);
