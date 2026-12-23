@@ -144,6 +144,11 @@ const getDrawnWindows = (vectorCase: VectorCase) => {
       currentYear: year,
       nextYearDateString: year === firstYear ? null : `${year}-01-01`,
     });
+    // The same window may be drawn in two years' views (over New Year), but only once in each.
+    const spans = stitch(entries).map((span) => span.join(' '));
+    expect(spans).toEqual([...new Set(spans)]);
+    const segments = entries.map(({ start, end }) => [+start, +end].join(' '));
+    expect(segments).toEqual([...new Set(segments)]);
     stitch(entries).forEach((span) => drawn.set(span.join(' '), span));
   }
   const from = toLocalNaive(vectorCase.range.from);
