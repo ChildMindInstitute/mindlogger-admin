@@ -136,7 +136,8 @@ export const EventForm = forwardRef<EventFormRef, EventFormProps>(
       if (!appletId) {
         return;
       }
-      const body = getEventPayload(defaultStartDate, getValues, userId);
+      const storedSchedule = eventsData.find(({ eventId }) => eventId === editedEvent?.eventId);
+      const body = getEventPayload(defaultStartDate, getValues, userId, storedSchedule);
 
       if (editedEvent) {
         const {
