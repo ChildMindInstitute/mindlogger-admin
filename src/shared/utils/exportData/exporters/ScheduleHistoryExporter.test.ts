@@ -4703,6 +4703,18 @@ describe('ScheduleHistoryExporter with weekdays, interval and lengthDays', () =>
     expect(getDaysApplied(schedule, '2025-03-01', '2025-03-12')).toEqual(['2025-03-05']);
   });
 
+  it('applies each of several overlapping windows on the day it opens', () => {
+    // The calendar draws these as one window, but a completion counts against each: a window is the instant it opens.
+    const schedule = getSchedule({ endDate: '2025-03-06', endTime: '09:00:00', lengthDays: 2 });
+
+    expect(getDaysApplied(schedule, '2025-03-01', '2025-03-12')).toEqual([
+      '2025-03-03',
+      '2025-03-04',
+      '2025-03-05',
+      '2025-03-06',
+    ]);
+  });
+
   it('derives absent weekdays, interval and lengthDays as the expander does', () => {
     const schedule = getSchedule({
       periodicity: Periodicity.Weekly,
