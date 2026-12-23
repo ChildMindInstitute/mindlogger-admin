@@ -4719,6 +4719,62 @@ describe('ScheduleHistoryExporter with weekdays, interval and lengthDays', () =>
     ]);
   });
 
+  // Where the export differs for schedules made before the three fields. Each follows what the apps open. The same
+  // schedules are checked without the fields (an older backend) and with the values the backend's backfill gives them.
+  describe.each`
+    source              | getFields
+    ${'without fields'} | ${() => ({ weekdays: undefined, interval: undefined, lengthDays: undefined })}
+    ${'backfilled'}     | ${(fields: Partial<ScheduleHistoryData>) => ({ weekdays: null, interval: 1, lengthDays: 0, ...fields })}
+  `('changes for existing schedules, $source', ({ getFields }) => {
+    it.each`
+      periodicity             | selectedDate    | weekdays           | days
+      ${Periodicity.Daily}    | ${null}         | ${null}            | ${['2025-04-03', '2025-04-04', '2025-04-05', '2025-04-06', '2025-04-07']}
+      ${Periodicity.Weekdays} | ${null}         | ${[1, 2, 3, 4, 5]} | ${['2025-04-03', '2025-04-04', '2025-04-07']}
+      ${Periodicity.Weekly}   | ${'2025-03-06'} | ${[4]}             | ${['2025-04-03']}
+      ${Periodicity.Monthly}  | ${'2025-03-05'} | ${null}            | ${['2025-04-05']}
+    `(
+      '$periodicity without an end date applies on every day it opens (it used to be left out)',
+      ({ periodicity, selectedDate, weekdays, days }) => {
+        const schedule = getSchedule({
+          periodicity,
+          selectedDate,
+          endDate: null,
+          ...getFields({ weekdays }),
+        });
+        expect(getDaysApplied(schedule, '2025-04-03', '2025-04-07')).toEqual(days);
+      },
+    );
+
+    it('always available applies only from its start date to its end date', () => {
+      const schedule = getSchedule({
+        periodicity: Periodicity.Always,
+        startDate: '2025-03-04',
+        endDate: '2025-03-05',
+        ...getFields({ lengthDays: null }),
+      });
+      expect(getDaysApplied(schedule, '2025-03-01', '2025-03-10')).toEqual([
+        '2025-03-04',
+        '2025-03-05',
+      ]);
+    });
+
+    it('equal start and end times never apply', () => {
+      const schedule = getSchedule({ endTime: '09:00:00', ...getFields({}) });
+      expect(getDaysApplied(schedule, '2025-03-01', '2025-03-10')).toEqual([]);
+    });
+
+    it('a one-time schedule applies on its date only inside its own start and end dates', () => {
+      const getDays = (selectedDate: string) =>
+        getDaysApplied(
+          getSchedule({ periodicity: Periodicity.Once, selectedDate, ...getFields({}) }),
+          '2025-03-01',
+          '2025-03-10',
+        );
+      expect(getDays('2025-03-05')).toEqual(['2025-03-05']);
+      expect(getDays('2025-03-02')).toEqual([]);
+    });
+  });
+
   describe('findLatestMobileSchedule', () => {
     // A window opening on 2025-03-05 at 09:00 and closing two days later, on 2025-03-07 at 17:00.
     const schedule = getSchedule({
@@ -4756,6 +4812,30 @@ describe('ScheduleHistoryExporter with weekdays, interval and lengthDays', () =>
       expect(
         exporter.findLatestMobileSchedule('2025-03-05', userId, schedule, [deviceSchedule]),
       ).toBeNull();
+    });
+
+    it.each`
+      day             | createdAt                | isUsed   | description
+      ${'2025-03-04'} | ${'2025-03-05T03:00:00'} | ${true}  | ${'a night inside the period runs to its end time'}
+      ${'2025-03-05'} | ${'2025-03-05T23:00:00'} | ${true}  | ${'the last night is open until midnight'}
+      ${'2025-03-05'} | ${'2025-03-06T03:00:00'} | ${false} | ${'the last night is cut at the end of the end date'}
+    `('$description', ({ day, createdAt, isUsed }) => {
+      const nightly = getSchedule({
+        startDate: '2025-03-03',
+        endDate: '2025-03-05',
+        startTime: '22:00:00',
+        endTime: '06:00:00',
+        lengthDays: 1,
+      });
+      const deviceSchedule = {
+        ...getDeviceSchedule(createdAt),
+        startTime: '22:00:00',
+        endTime: '06:00:00',
+      };
+
+      expect(
+        exporter.findLatestMobileSchedule(day, userId, nightly, [deviceSchedule]) !== null,
+      ).toBe(isUsed);
     });
 
     it('without lengthDays, reads a same-day window as closing that day', () => {

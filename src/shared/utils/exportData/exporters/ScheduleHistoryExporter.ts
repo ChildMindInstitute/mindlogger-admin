@@ -275,8 +275,6 @@ export class ScheduleHistoryExporter extends DataExporter<
           sortedScheduleHistoryData,
         );
 
-        console.log(schedulesForDay);
-
         schedulesForDay.forEach((schedule) => {
           const deviceSchedule = this.findLatestMobileSchedule(
             day,
@@ -728,6 +726,14 @@ export class ScheduleHistoryExporter extends DataExporter<
 
       if (lengthDays > 0) {
         localEndTimeOnDay = localEndTimeOnDay.plus({ days: lengthDays });
+      }
+
+      // The window is cut at the end of the end date, as the apps cut it.
+      if (scheduleHistoryEvent.endDate) {
+        const periodEnd = DateTime.fromISO(scheduleHistoryEvent.endDate, {
+          zone: userTimeZone,
+        }).plus({ days: 1 });
+        localEndTimeOnDay = DateTime.min(localEndTimeOnDay, periodEnd);
       }
 
       const [deviceDatePart, deviceNumberPart] = schedule.eventVersion.split('-');
