@@ -4,10 +4,54 @@ import i18n from 'i18n';
 
 const { t } = i18n;
 
-// Sanitize HTML rendered from Markdown before displaying it
+// Allow only disabled checkboxes for task lists
+DOMPurify.addHook('uponSanitizeElement', (node, data) => {
+  if (data.tagName !== 'input') return;
+
+  const input = node as Element;
+  if (input.getAttribute('type') === 'checkbox') {
+    input.setAttribute('disabled', '');
+  } else {
+    input.remove();
+  }
+});
+
+// Allow data: URIs for image sources only
+DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
+  if (
+    ['href', 'src'].includes(data.attrName) &&
+    node.nodeName !== 'IMG' &&
+    /^\s*data:/i.test(data.attrValue)
+  ) {
+    data.keepAttr = false;
+  }
+});
+
+// Allow default tags and attributes, including media but excluding event handlers
 export const getSanitizedContent = (content: string) =>
   DOMPurify.sanitize(content, {
+    // Allow target attribute on links
     ADD_ATTR: ['target'],
+    // Forbid non-formatting tags that DOMPurify allows by default
+    FORBID_TAGS: [
+      'button',
+      'datalist',
+      'dialog',
+      'fieldset',
+      'font',
+      'form',
+      'label',
+      'legend',
+      'optgroup',
+      'option',
+      'output',
+      'select',
+      'style',
+      'template',
+      'textarea',
+    ],
+    // Allow http(s), mailto, tel and relative links
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i,
   });
 
 export const getDictionaryText = (description?: string | Record<string, string>) => {

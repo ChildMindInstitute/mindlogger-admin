@@ -28,6 +28,16 @@ describe('forms', () => {
         '<code>&lt;img src=x onerror=alert(1)&gt;</code>',
         '<code>&lt;img src=x onerror=alert(1)&gt;</code>',
       ],
+      [
+        '<form action="https://web.org/login"><input type="password"><button>Sign in</button></form>',
+        'Sign in',
+      ],
+      ['<p>x</p><style>p { display: none }</style>', '<p>x</p>'],
+      ['<input type="checkbox" checked>', '<input type="checkbox" checked="" disabled="">'],
+      ['<a href="ftp://web.org/f">ftp</a>', '<a>ftp</a>'],
+      ['<a href="matrix:r/room">matrix</a>', '<a>matrix</a>'],
+      ['<a href="foo/bar">relative</a>', '<a href="foo/bar">relative</a>'],
+      ['<img src="data:image/png;base64,AAAA">', '<img src="data:image/png;base64,AAAA">'],
     ])('when content is "%s" then returns the content %s', (content, expected) => {
       expect(getSanitizedContent(content)).toEqual(expected);
     });
