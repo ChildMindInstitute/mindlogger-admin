@@ -17,7 +17,7 @@ Running the app:
 
 ### 1. Prerequisites
 
-* NodeJS `24` or higher, recommend using `asdf` or `nvm` to manage local node version
+* NodeJS `26` or higher, recommend using `asdf` or `nvm` to manage local node version
 * [Backend](https://github.com/ChildMindInstitute/mindlogger-backend-refactor) project running locally or accessible in a test environment
   * If running locally, ensure that `http://localhost:3000` has been added to the BE's `CORS__ALLOW_ORIGINS` environment variable
 * Configured [environment variables](#environment-variables):\
@@ -95,7 +95,7 @@ See the section about [running tests](https://facebook.github.io/create-react-ap
 
 ### Translation report
 
-Using Node 24 (`nvm use`), run `yarn translations:report` from the Admin directory.
+Using Node 26 (`nvm use`), run `yarn translations:report` from the Admin directory.
 It compares `src/resources/app-*.json` against `app-en.json`, including nested keys
 and individual plural forms, and creates a new folder under `translation-reports/`.
 The command prints the full output path.

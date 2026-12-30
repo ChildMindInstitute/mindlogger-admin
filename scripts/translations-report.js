@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Node 24 (the project's required version) can load this TypeScript helper directly.
+// Node 26 (the project's required version) can load this TypeScript helper directly.
 import { validateTranslations } from '../src/shared/utils/validateTranslations.ts';
 import { loadTranslations } from './translations/loadTranslations.js';
 import { createTranslationWorkbook } from './translations/createTranslationWorkbook.js';
