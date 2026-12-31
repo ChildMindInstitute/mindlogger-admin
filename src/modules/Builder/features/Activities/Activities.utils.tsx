@@ -1,3 +1,5 @@
+import { t } from 'i18next';
+
 import { Svg } from 'shared/components/Svg';
 import { ActivityFormValues } from 'modules/Builder/types';
 import { page } from 'resources';
@@ -37,7 +39,8 @@ export const getActions = ({
         {
           icon: <Svg id="external-link" />,
           action: onCopy,
-          ...(copyDisabledTooltip && { disabled: true, tooltipTitle: copyDisabledTooltip }),
+          tooltipTitle: copyDisabledTooltip ?? t('copyActivityTooltip'),
+          ...(copyDisabledTooltip && { disabled: true }),
           'data-testid': `${dataTestid}-copy`,
         },
       ]

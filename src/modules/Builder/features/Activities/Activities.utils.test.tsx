@@ -110,6 +110,7 @@ describe('getActions', () => {
     expect(actions[1]).toEqual({
       icon: <Svg id="external-link" />,
       action: onCopy,
+      tooltipTitle: 'Copy to a different applet',
       'data-testid': 'test-id-copy',
     });
   });

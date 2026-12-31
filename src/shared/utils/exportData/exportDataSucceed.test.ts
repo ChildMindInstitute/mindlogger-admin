@@ -98,7 +98,7 @@ describe('exportDataSucceed', () => {
     expect(exportMediaZipUtils.exportMediaZip).toHaveBeenNthCalledWith(
       2,
       [],
-      'unity-responses-Sat Jan 01 2000-test.zip',
+      'merit-responses-Sat Jan 01 2000-test.zip',
     );
   };
 
