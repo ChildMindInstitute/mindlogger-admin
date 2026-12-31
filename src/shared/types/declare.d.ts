@@ -10,7 +10,6 @@ declare module 'markdown-it-html5-embed';
 declare module 'markdown-it-images-preview';
 declare module 'markdown-it-imsize';
 declare module 'markdown-it-ins';
-declare module 'markdown-it-katex-external';
 declare module 'markdown-it-mark';
 declare module 'markdown-it-sub';
 declare module 'markdown-it-sup';

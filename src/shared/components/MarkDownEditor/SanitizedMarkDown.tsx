@@ -6,13 +6,13 @@ import { getSanitizedContent } from 'shared/utils/forms';
 // Markdown is rendered with `html: true`, so always sanitize the HTML before
 // md-editor-rt inserts it into the page
 export const SanitizedMdEditor = forwardRef<unknown, EditorProps>((props, ref) => (
-  <MdEditor {...props} ref={ref} sanitize={getSanitizedContent} />
+  <MdEditor {...props} ref={ref} sanitize={getSanitizedContent} noKatex />
 ));
 
 SanitizedMdEditor.displayName = 'SanitizedMdEditor';
 
 export const SanitizedMdPreview = forwardRef<unknown, MdPreviewProps>((props, ref) => (
-  <MdPreview {...props} ref={ref} sanitize={getSanitizedContent} />
+  <MdPreview {...props} ref={ref} sanitize={getSanitizedContent} noKatex />
 ));
 
 SanitizedMdPreview.displayName = 'SanitizedMdPreview';

@@ -9,7 +9,6 @@ import insert from 'markdown-it-ins';
 import mark from 'markdown-it-mark';
 import taskLists from 'markdown-it-task-lists';
 import container from 'markdown-it-container';
-import katex from 'markdown-it-katex-external';
 import miip from 'markdown-it-images-preview';
 import html5Embed from 'markdown-it-html5-embed';
 import markdownItImSize from 'markdown-it-imsize/dist/markdown-it-imsize.js';
@@ -98,7 +97,6 @@ config({
       .use(mark)
       .use(container)
       .use(miip)
-      .use(katex)
       .use(html5Embed, {
         html5embed: {
           useImageSyntax: true,

@@ -30,6 +30,8 @@ DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
 // Allow default tags and attributes, including media but excluding event handlers
 export const getSanitizedContent = (content: string) =>
   DOMPurify.sanitize(content, {
+    // Forbid SVG and MathML that DOMPurify allows by default
+    USE_PROFILES: { html: true },
     // Allow target attribute on links
     ADD_ATTR: ['target'],
     // Forbid non-formatting tags that DOMPurify allows by default
