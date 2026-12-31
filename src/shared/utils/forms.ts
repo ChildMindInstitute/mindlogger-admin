@@ -1,44 +1,60 @@
 import DOMPurify from 'dompurify';
-import * as linkify from 'linkifyjs';
 
 import i18n from 'i18n';
-import { URL_REGEX } from 'shared/consts';
 
 const { t } = i18n;
 
-const getContentToSanitize = (content: string) => {
-  const urls = linkify.find(content, 'url');
-  if (!urls?.length) return content;
+// Allow only disabled checkboxes for task lists
+DOMPurify.addHook('uponSanitizeElement', (node, data) => {
+  if (data.tagName !== 'input') return;
 
-  return urls.reduce(
-    (sanitizedContent, url) =>
-      sanitizedContent.replace(
-        new RegExp(url.value, 'g'),
-        url.value.replace(URL_REGEX, '').replace(/\./g, ''),
-      ),
-    content,
-  );
-};
+  const input = node as Element;
+  if (input.getAttribute('type') === 'checkbox') {
+    input.setAttribute('disabled', '');
+  } else {
+    input.remove();
+  }
+});
 
-// function to remove Cross-site scripting (XSS), HTML injection, and URL
-export const getSanitizedContent = (
-  content: string,
-  sanitizeFromLink?: boolean,
-  sanitizeFromUrl?: boolean,
-) =>
-  DOMPurify.sanitize(
-    sanitizeFromUrl ? getContentToSanitize(content) : content,
-    sanitizeFromLink
-      ? {
-          FORBID_TAGS: ['a'],
-          FORBID_ATTR: ['href'],
-        }
-      : {
-          ADD_ATTR: ['target'],
-        },
-  )
-    .replace(/&lt;/g, '<') // fix because DOMPurify replaces <,> symbols
-    .replace(/&gt;/g, '>');
+// Allow data: URIs for image sources only
+DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
+  if (
+    ['href', 'src'].includes(data.attrName) &&
+    node.nodeName !== 'IMG' &&
+    /^\s*data:/i.test(data.attrValue)
+  ) {
+    data.keepAttr = false;
+  }
+});
+
+// Allow default tags and attributes, including media but excluding event handlers
+export const getSanitizedContent = (content: string) =>
+  DOMPurify.sanitize(content, {
+    // Forbid SVG and MathML that DOMPurify allows by default
+    USE_PROFILES: { html: true },
+    // Allow target attribute on links
+    ADD_ATTR: ['target'],
+    // Forbid non-formatting tags that DOMPurify allows by default
+    FORBID_TAGS: [
+      'button',
+      'datalist',
+      'dialog',
+      'fieldset',
+      'font',
+      'form',
+      'label',
+      'legend',
+      'optgroup',
+      'option',
+      'output',
+      'select',
+      'style',
+      'template',
+      'textarea',
+    ],
+    // Allow http(s), mailto, tel and relative links
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i,
+  });
 
 export const getDictionaryText = (description?: string | Record<string, string>) => {
   if (!description) return '';
@@ -51,11 +67,10 @@ export const getDictionaryText = (description?: string | Record<string, string>)
 export const getDictionaryObject = (description?: string | Record<string, string>) => {
   if (typeof description === 'object') return description;
 
-  const sanitizedDescription = getSanitizedContent(description ?? '', true);
   const { language } = i18n;
 
   return {
-    [language]: sanitizedDescription,
+    [language]: description ?? '',
   };
 };
 

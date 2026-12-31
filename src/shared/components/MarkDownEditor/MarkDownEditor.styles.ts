@@ -1,7 +1,8 @@
 import { styled } from '@mui/material';
-import { MdEditor, MdPreview } from 'md-editor-rt';
 
 import { theme, variables } from 'shared/styles';
+
+import { SanitizedMdEditor, SanitizedMdPreview } from './SanitizedMarkDown';
 
 const commonStyles = `
   &.md-editor-fullscreen {
@@ -36,10 +37,10 @@ const commonStyles = `
 
 `;
 
-export const MarkDownEditor = styled(MdEditor)`
+export const MarkDownEditor = styled(SanitizedMdEditor)`
   ${commonStyles}
 `;
 
-export const MarkDownPreview = styled(MdPreview)`
+export const MarkDownPreview = styled(SanitizedMdPreview)`
   ${commonStyles}
 `;
